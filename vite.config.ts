@@ -39,6 +39,13 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      // prismjs language components (via @lexical/code) rely on the global Prism
+      // set by prismjs core; keep module evaluation order strict so core runs first.
+      output: { strictExecutionOrder: true },
+    },
+  },
   resolve: {
     alias: {
       "@": "/src",
