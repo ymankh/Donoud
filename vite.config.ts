@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import { VitePWA, type Display } from "vite-plugin-pwa";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
-import manifest from "./public/manifest.json";
+import manifest from "./public/manifest.json" with { type: "json" };
 
 export default defineConfig({
   plugins: [
