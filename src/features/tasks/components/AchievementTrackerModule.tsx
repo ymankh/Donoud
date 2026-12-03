@@ -12,12 +12,15 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import { EmojiEventsRounded, LockRounded } from "@mui/icons-material";
 import {
   achievementCatalog,
   engagementUpdateEvent,
   getAchievementHistory,
   type AchievementUnlockEntry,
 } from "@/shared/utils/engagementTracker";
+import { m3Tokens } from "@/app/theme/m3Expressive";
 
 const AchievementTrackerModule: React.FC = () => {
   const [achievementHistory, setAchievementHistory] = useState<
@@ -51,42 +54,81 @@ const AchievementTrackerModule: React.FC = () => {
 
   return (
     <Card sx={{ mb: 2 }}>
-      <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+      <CardContent sx={{ p: { xs: 2.25, md: 3.25 } }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Typography variant="h5" component="h2">
             Achievements
           </Typography>
-          <Chip label={`${unlockedCount}/${achievementCatalog.length} unlocked`} />
+          <Chip
+            color={unlockedCount > 0 ? "success" : "default"}
+            label={`${unlockedCount}/${achievementCatalog.length} unlocked`}
+            sx={{ fontVariantNumeric: "tabular-nums" }}
+          />
         </Stack>
 
-        <Box sx={{ mt: 1.5 }}>
-          <Typography variant="caption" color="text.secondary">
-            Achievement Progress
+        <Box sx={{ mt: 1.5, mb: 2 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+            Progress
           </Typography>
           <LinearProgress
             variant="determinate"
             value={progressValue}
-            sx={{ mt: 0.5, height: 8, borderRadius: 1 }}
+          aria-label="Achievements progress"
+            color="success"
+            sx={{ mt: 0.6, height: 8 }}
           />
         </Box>
 
-        <Typography variant="subtitle2" sx={{ mt: 2 }}>
-          Achievements
-        </Typography>
-        <List dense sx={{ py: 0 }}>
+        <List dense sx={{ py: 0, display: "flex", flexDirection: "column", gap: 1 }}>
           {achievementCatalog.map((item) => {
             const unlocked = achievementUnlockMap.get(item.key);
             return (
-              <ListItem key={item.key} sx={{ px: 0 }}>
+              <ListItem
+                key={item.key}
+                sx={{
+                  px: 1.75,
+                  py: 1.15,
+                  gap: 1.5,
+                  borderRadius: "20px",
+                  backgroundColor: unlocked
+                    ? alpha(m3Tokens.successContainer, 0.5)
+                    : m3Tokens.surfaceContainerHigh,
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: "14px",
+                    flexShrink: 0,
+                    display: "grid",
+                    placeItems: "center",
+                    backgroundColor: unlocked
+                      ? m3Tokens.successContainer
+                      : m3Tokens.surfaceContainerHighest,
+                    color: unlocked ? m3Tokens.success : m3Tokens.onSurfaceVariant,
+                  }}
+                >
+                  {unlocked ? (
+                    <EmojiEventsRounded fontSize="small" />
+                  ) : (
+                    <LockRounded fontSize="small" />
+                  )}
+                </Box>
                 <ListItemText
                   primary={
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <Typography variant="body2">{item.title}</Typography>
-                      <Chip
-                        size="small"
-                        label={unlocked ? "Unlocked" : "Locked"}
-                        color={unlocked ? "success" : "default"}
-                      />
+                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        {item.title}
+                      </Typography>
+                      {unlocked && (
+                        <Chip
+                          size="small"
+                          label="Unlocked"
+                          color="success"
+                          sx={{ height: 22, fontSize: "0.7rem" }}
+                        />
+                      )}
                     </Stack>
                   }
                   secondary={
@@ -97,6 +139,7 @@ const AchievementTrackerModule: React.FC = () => {
                         )}`
                       : item.description
                   }
+                  slotProps={{ secondary: { sx: { mt: 0.3 } } }}
                 />
               </ListItem>
             );

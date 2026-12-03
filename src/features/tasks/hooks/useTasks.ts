@@ -8,6 +8,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { useCallback, useMemo } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { useUIState } from "@/shared/hooks/useUIState";
+import { showUndoToast } from "@/shared/utils/undoToast";
 
 
 /**
@@ -81,7 +82,14 @@ export const useTasks = () => {
   }, []);
 
   const deleteTask = useCallback((taskId: string) => {
+    const snapshot = tasksCollection.state.get(taskId);
+    if (!snapshot) return;
     tasksCollection.delete(taskId);
+    showUndoToast("Task deleted", () => {
+      if (!tasksCollection.state.has(snapshot.id)) {
+        tasksCollection.insert({ ...snapshot });
+      }
+    });
   }, []);
 
   const addTask = useCallback(

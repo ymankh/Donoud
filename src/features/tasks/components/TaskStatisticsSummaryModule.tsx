@@ -1,76 +1,68 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import { format, startOfDay, subDays } from "date-fns";
 import {
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
   Divider,
   Grid,
-  LinearProgress,
   Paper,
   Stack,
+  Tooltip,
   Typography,
 } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import { Task } from "../models/TasksModel";
+import { m3Tokens } from "@/app/theme/m3Expressive";
 
 interface Props {
   tasks: Task[];
 }
 
+const RING_SIZE = 104;
+const RING_STROKE = 10;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
 const TaskStatisticsSummaryModule: React.FC<Props> = ({ tasks }) => {
-  const today = startOfDay(new Date());
+  const todayMs = startOfDay(new Date()).getTime();
 
   const stats = useMemo(() => {
+    const today = new Date(todayMs);
     const total = tasks.length;
     const completed = tasks.filter((task) => task.done).length;
     const pending = total - completed;
-    const overdue = tasks.filter(
-      (task) => !task.done && startOfDay(task.date).getTime() < today.getTime()
+    // Unfinished tasks from earlier days (tasks have no due date, so this is not "overdue").
+    const carriedOver = tasks.filter(
+      (task) => !task.done && startOfDay(task.date).getTime() < todayMs
     ).length;
-    const completionRate = total === 0 ? 0 : Math.round((completed / total) * 100);
-    const avgPerDay7 = Math.round(
-      (Array.from({ length: 7 }).reduce<number>((acc, _, index) => {
-        const day = subDays(today, index).getTime();
-        return (
-          acc +
-          tasks.filter((task) => startOfDay(task.date).getTime() === day).length
-        );
-      }, 0) /
-        7) *
-        10
-    ) / 10;
-    const activeCategories = new Set(tasks.map((task) => task.category || "Uncategorized"))
-      .size;
+    const completionRate =
+      total === 0 ? 0 : Math.round((completed / total) * 100);
+    const avgPerDay7 =
+      Math.round(
+        (Array.from({ length: 7 }).reduce<number>((acc, _, index) => {
+          const day = subDays(today, index).getTime();
+          return (
+            acc +
+            tasks.filter((task) => startOfDay(task.date).getTime() === day)
+              .length
+          );
+        }, 0) /
+          7) *
+          10
+      ) / 10;
 
     return {
       total,
       completed,
       pending,
-      overdue,
+      carriedOver,
       completionRate,
       avgPerDay7,
-      activeCategories,
     };
-  }, [tasks, today]);
-
-  const categoryChart = useMemo(() => {
-    const counts = new Map<string, number>();
-    tasks.forEach((task) => {
-      const key = task.category || "Uncategorized";
-      counts.set(key, (counts.get(key) || 0) + 1);
-    });
-
-    const maxCount = Math.max(...counts.values(), 0);
-    return Array.from(counts.entries())
-      .map(([label, value]) => ({
-        label,
-        value,
-        percent: maxCount === 0 ? 0 : Math.round((value / maxCount) * 100),
-      }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 6);
-  }, [tasks]);
+  }, [tasks, todayMs]);
 
   const categoryQualityChart = useMemo(() => {
     const byCategory = new Map<string, { total: number; done: number }>();
@@ -89,29 +81,14 @@ const TaskStatisticsSummaryModule: React.FC<Props> = ({ tasks }) => {
         total: value.total,
         done: value.done,
         pending: value.total - value.done,
-        completion: value.total === 0 ? 0 : Math.round((value.done / value.total) * 100),
+        completion:
+          value.total === 0 ? 0 : Math.round((value.done / value.total) * 100),
       }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 5);
+      .sort((a, b) => b.total - a.total);
   }, [tasks]);
 
-  const weeklyChart = useMemo(() => {
-    return Array.from({ length: 7 }).map((_, index) => {
-      const day = subDays(today, 6 - index);
-      const dayTasks = tasks.filter(
-        (task) => startOfDay(task.date).getTime() === day.getTime()
-      );
-      const done = dayTasks.filter((task) => task.done).length;
-      return {
-        label: format(day, "EEE"),
-        total: dayTasks.length,
-        done,
-        rate: dayTasks.length === 0 ? 0 : Math.round((done / dayTasks.length) * 100),
-      };
-    });
-  }, [tasks, today]);
-
   const productivity14 = useMemo(() => {
+    const today = new Date(todayMs);
     const last14 = Array.from({ length: 14 }).map((_, index) => {
       const day = subDays(today, 13 - index);
       const dayTasks = tasks.filter(
@@ -120,244 +97,568 @@ const TaskStatisticsSummaryModule: React.FC<Props> = ({ tasks }) => {
       const done = dayTasks.filter((task) => task.done).length;
       return {
         label: format(day, "d"),
+        fullDate: format(day, "MMM d"),
         total: dayTasks.length,
         done,
       };
     });
 
-    const maxTotal = Math.max(...last14.map((day) => day.total), 0);
-    const maxDone = Math.max(...last14.map((day) => day.done), 0);
-    const current7Done = last14.slice(7).reduce((sum, day) => sum + day.done, 0);
-    const previous7Done = last14.slice(0, 7).reduce((sum, day) => sum + day.done, 0);
+    const maxScale = Math.max(
+      ...last14.map((day) => Math.max(day.total, day.done)),
+      1
+    );
+    const current7Done = last14
+      .slice(7)
+      .reduce((sum, day) => sum + day.done, 0);
+    const previous7Done = last14
+      .slice(0, 7)
+      .reduce((sum, day) => sum + day.done, 0);
+    // Only meaningful as a percentage when there is a previous week to compare against.
     const momentum =
       previous7Done === 0
-        ? current7Done > 0
-          ? 100
-          : 0
+        ? 0
         : Math.round(((current7Done - previous7Done) / previous7Done) * 100);
 
     return {
       days: last14.map((day) => ({
         ...day,
-        totalHeight: maxTotal === 0 ? 0 : Math.round((day.total / maxTotal) * 100),
-        doneHeight: maxDone === 0 ? 0 : Math.round((day.done / maxDone) * 100),
+        totalHeight:
+          day.total === 0
+            ? 0
+            : Math.max(Math.round((day.total / maxScale) * 100), 10),
+        doneHeight:
+          day.done === 0
+            ? 0
+            : Math.max(Math.round((day.done / maxScale) * 100), 10),
       })),
       momentum,
       current7Done,
       previous7Done,
     };
-  }, [tasks, today]);
+  }, [tasks, todayMs]);
+
+  const hasRecentActivity = productivity14.days.some((day) => day.total > 0);
+  const [showDailyTable, setShowDailyTable] = useState(false);
+  const [focusedDayIndex, setFocusedDayIndex] = useState(
+    productivity14.days.length - 1
+  );
+  const dayItemRefs = useRef<Array<HTMLDivElement | null>>([]);
+
+  const focusDay = (nextIndex: number) => {
+    const clamped = Math.max(
+      0,
+      Math.min(productivity14.days.length - 1, nextIndex)
+    );
+    setFocusedDayIndex(clamped);
+    dayItemRefs.current[clamped]?.focus();
+  };
+
+  const ringOffset = RING_CIRCUMFERENCE * (1 - stats.completionRate / 100);
 
   return (
     <Card sx={{ mb: 2 }}>
-      <CardContent sx={{ p: { xs: 2, md: 3 } }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
-          <Typography variant="h5" component="h2">
-            Statistics & Summary
-          </Typography>
-          <Chip label={`${stats.completionRate}% complete`} color="primary" />
-        </Stack>
+      <CardContent sx={{ p: { xs: 2.25, md: 3.25 } }}>
+        {/* Expressive Hero Banner with Circular Completion Ring */}
+        <Box
+          sx={{
+            p: { xs: 2, sm: 2.5 },
+            borderRadius: "24px",
+            background: `linear-gradient(135deg, ${alpha(
+              m3Tokens.primaryContainer,
+              0.52
+            )} 0%, ${m3Tokens.surfaceContainerHigh} 100%)`,
+            display: "flex",
+            flexDirection: { xs: "column", sm: "row" },
+            alignItems: { xs: "flex-start", sm: "center" },
+            justifyContent: "space-between",
+            gap: 2,
+          }}
+        >
+          <Stack direction="row" spacing={2.25} alignItems="center">
+            <Box
+              sx={{
+                position: "relative",
+                width: RING_SIZE,
+                height: RING_SIZE,
+                flexShrink: 0,
+                display: "grid",
+                placeItems: "center",
+              }}
+            >
+              <svg
+                width={RING_SIZE}
+                height={RING_SIZE}
+                viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+                style={{ transform: "rotate(-90deg)" }}
+                aria-hidden="true"
+              >
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke={alpha(m3Tokens.onSurface, 0.12)}
+                  strokeWidth={RING_STROKE}
+                />
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke={
+                    stats.completionRate === 100
+                      ? m3Tokens.success
+                      : m3Tokens.primary
+                  }
+                  strokeWidth={RING_STROKE}
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={ringOffset}
+                  style={{
+                    transition:
+                      "stroke-dashoffset 480ms cubic-bezier(0.2, 0, 0, 1)",
+                  }}
+                />
+              </svg>
+              <Box sx={{ position: "absolute", textAlign: "center" }}>
+                <Typography
+                  variant="h5"
+                  component="p"
+                  sx={{
+                    fontWeight: 800,
+                    lineHeight: 1,
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {stats.completionRate}%
+                </Typography>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ fontSize: "0.66rem", fontWeight: 700 }}
+                >
+                  done
+                </Typography>
+              </Box>
+            </Box>
 
-        <Grid container spacing={1.5} sx={{ mt: 1 }}>
+            <Box>
+              <Typography
+                variant="h4"
+                component="h1"
+                sx={{ mb: 0.4, fontSize: { xs: "1.75rem", sm: "2.125rem" } }}
+              >
+                Statistics
+              </Typography>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {stats.completed} of {stats.total} tasks completed
+              </Typography>
+            </Box>
+          </Stack>
+
+          {(productivity14.current7Done > 0 ||
+            productivity14.previous7Done > 0) && (
+            <Chip
+              color={productivity14.momentum >= 0 ? "success" : "warning"}
+              label={
+                productivity14.previous7Done === 0
+                  ? `${productivity14.current7Done} done this week`
+                  : `${productivity14.momentum >= 0 ? "+" : ""}${
+                      productivity14.momentum
+                    }% vs last week`
+              }
+              sx={{
+                fontVariantNumeric: "tabular-nums",
+                alignSelf: { xs: "flex-start", sm: "center" },
+              }}
+            />
+          )}
+        </Box>
+
+        {/* Tonal KPI Grid */}
+        <Grid container spacing={1.25} sx={{ mt: 2 }}>
           {[
-            { label: "Total Tasks", value: stats.total },
-            { label: "Completed", value: stats.completed },
-            { label: "Pending", value: stats.pending },
-            { label: "Overdue", value: stats.overdue },
-            { label: "Avg / Day (7d)", value: stats.avgPerDay7 },
-            { label: "Active Categories", value: stats.activeCategories },
+            {
+              label: "Completed",
+              value: stats.completed,
+              accent: m3Tokens.success,
+            },
+            {
+              label: "Pending",
+              value: stats.pending,
+              accent: m3Tokens.warning,
+            },
+            {
+              label: "Carried over",
+              value: stats.carriedOver,
+              accent: m3Tokens.secondary,
+            },
+            {
+              label: "Added / day (7d)",
+              value: stats.avgPerDay7,
+              accent: m3Tokens.primary,
+            },
           ].map((item) => (
-            <Grid size={{ xs: 6, sm: 4, md: 2 }} key={item.label}>
-              <Paper sx={{ p: 1.5 }}>
-                <Typography variant="caption" color="text.secondary">
+            <Grid size={{ xs: 6, sm: 3 }} key={item.label}>
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 1.75,
+                  borderRadius: "20px",
+                  backgroundColor: m3Tokens.surfaceContainerHigh,
+                }}
+              >
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ fontWeight: 600 }}
+                >
                   {item.label}
                 </Typography>
-                <Typography variant="h6">{item.value}</Typography>
+                <Typography
+                  variant="h5"
+                  component="p"
+                  sx={{
+                    mt: 0.4,
+                    fontWeight: 800,
+                    color: item.accent,
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {item.value}
+                </Typography>
               </Paper>
             </Grid>
           ))}
         </Grid>
 
-        <Box sx={{ mt: 2 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="subtitle2">Completion Balance</Typography>
-            <Typography variant="caption" color="text.secondary">
-              {stats.completed} done / {stats.pending} pending
-            </Typography>
-          </Stack>
-          <Stack direction="row" spacing={0.6} sx={{ mt: 0.8 }}>
-            <Box
-              sx={{
-                height: 10,
-                borderRadius: 1,
-                bgcolor: "success.main",
-                width: `${stats.total === 0 ? 0 : (stats.completed / stats.total) * 100}%`,
-                minWidth: stats.completed > 0 ? 12 : 0,
-              }}
-            />
-            <Box
-              sx={{
-                height: 10,
-                borderRadius: 1,
-                bgcolor: "warning.main",
-                width: `${stats.total === 0 ? 0 : (stats.pending / stats.total) * 100}%`,
-                minWidth: stats.pending > 0 ? 12 : 0,
-              }}
-            />
-          </Stack>
-        </Box>
+        <Divider sx={{ my: 2.5 }} />
 
-        <Divider sx={{ my: 2 }} />
-
-        <Box sx={{ mt: 2 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            Task Categories
-          </Typography>
-          {categoryChart.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">
-              Add tasks to see category distribution.
-            </Typography>
-          ) : (
-            <Stack spacing={1}>
-              {categoryChart.map((row) => (
-                <Box key={row.label}>
-                  <Stack direction="row" justifyContent="space-between">
-                    <Typography variant="body2">{row.label}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {row.value}
-                    </Typography>
-                  </Stack>
-                  <LinearProgress
-                    variant="determinate"
-                    value={row.percent}
-                    sx={{ height: 8, borderRadius: 1, mt: 0.35 }}
-                  />
-                </Box>
-              ))}
-            </Stack>
-          )}
-        </Box>
-
-        <Box sx={{ mt: 2 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            Category Completion Quality
+        {/* Categories: volume (bar length) and completion (filled part) in one view */}
+        <Box>
+          <Typography variant="subtitle2" component="h2" gutterBottom>
+            Categories
           </Typography>
           {categoryQualityChart.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
-              Add tasks to see category quality.
+              Add tasks to see how each category is going.
             </Typography>
           ) : (
-            <Stack spacing={1}>
+            <Stack spacing={1.5}>
               {categoryQualityChart.map((row) => (
                 <Box key={row.label}>
-                  <Stack direction="row" justifyContent="space-between">
-                    <Typography variant="body2">{row.label}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {row.done}/{row.total} ({row.completion}%)
+                  <Stack
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="baseline"
+                  >
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      {row.label}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{
+                        fontVariantNumeric: "tabular-nums",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {row.done}/{row.total} done
                     </Typography>
                   </Stack>
-                  <LinearProgress
-                    variant="determinate"
-                    value={row.completion}
-                    sx={{ height: 7, borderRadius: 1, mt: 0.35 }}
-                  />
+                  <Box
+                    role="img"
+                    aria-label={`${row.label}: ${row.done} of ${row.total} done`}
+                    sx={{
+                      mt: 0.6,
+                      height: 10,
+                      // Equal-length tracks: the fill is the completion rate; counts are in the label.
+                      width: "100%",
+                      borderRadius: 9999,
+                      backgroundColor: alpha(m3Tokens.primary, 0.22),
+                      overflow: "hidden",
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        height: "100%",
+                        width: `${row.completion}%`,
+                        borderRadius: 9999,
+                        backgroundColor:
+                          row.completion === 100
+                            ? m3Tokens.success
+                            : m3Tokens.primary,
+                        transition: "width 320ms cubic-bezier(0.2, 0, 0, 1)",
+                      }}
+                    />
+                  </Box>
                 </Box>
               ))}
             </Stack>
           )}
         </Box>
 
-        <Divider sx={{ my: 2 }} />
+        <Divider sx={{ my: 2.5 }} />
 
-        <Box sx={{ mt: 2 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            Last 7 Days Completion
-          </Typography>
-          <Grid container spacing={1} columns={{ xs: 7 }}>
-            {weeklyChart.map((day) => (
-              <Grid size={{ xs: 1 }} key={day.label}>
-                <Paper sx={{ p: 1, textAlign: "center" }}>
-                  <Typography variant="caption" color="text.secondary">
-                    {day.label}
-                  </Typography>
-                  <Box
-                    sx={{
-                      height: 52,
-                      display: "flex",
-                      alignItems: "flex-end",
-                      justifyContent: "center",
-                      mt: 0.6,
-                    }}
-                  >
-                    <Box
-                      sx={{
-                        width: "65%",
-                        height: `${Math.max(day.rate, 6)}%`,
-                        bgcolor: day.rate > 0 ? "primary.main" : "action.disabled",
-                        borderRadius: 0.8,
-                      }}
-                    />
-                  </Box>
-                  <Typography variant="caption" color="text.secondary">
-                    {day.done}/{day.total}
-                  </Typography>
-                </Paper>
-              </Grid>
-            ))}
-          </Grid>
-        </Box>
-
-        <Box sx={{ mt: 2 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="subtitle2">14-Day Productivity Trend</Typography>
-            <Chip
-              size="small"
-              color={productivity14.momentum >= 0 ? "success" : "warning"}
-              label={`${productivity14.momentum >= 0 ? "+" : ""}${productivity14.momentum}% momentum`}
-            />
+        {/* 14-Day Productivity Trend (Single Tonal Chart Container) */}
+        <Box sx={{ mt: 2.5 }}>
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            flexWrap="wrap"
+            gap={1}
+          >
+            <Box>
+              <Typography variant="subtitle2" component="h2">
+                Last 14 days
+              </Typography>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                Done: {productivity14.current7Done} (last 7d) vs{" "}
+                {productivity14.previous7Done} (prev 7d)
+              </Typography>
+            </Box>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <Stack direction="row" spacing={0.6} alignItems="center">
+                <Box
+                  sx={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 9999,
+                    bgcolor: "info.main",
+                    opacity: 0.65,
+                  }}
+                />
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ fontWeight: 600 }}
+                >
+                  Total
+                </Typography>
+              </Stack>
+              <Stack direction="row" spacing={0.6} alignItems="center">
+                <Box
+                  sx={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 9999,
+                    bgcolor: "success.main",
+                  }}
+                />
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ fontWeight: 600 }}
+                >
+                  Done
+                </Typography>
+              </Stack>
+            </Stack>
           </Stack>
-          <Typography variant="caption" color="text.secondary">
-            Done tasks: {productivity14.current7Done} (last 7d) vs{" "}
-            {productivity14.previous7Done} (previous 7d)
-          </Typography>
-          <Grid container spacing={0.7} columns={{ xs: 14 }} sx={{ mt: 0.6 }}>
-            {productivity14.days.map((day, index) => (
-              <Grid size={{ xs: 1 }} key={`${day.label}-${index}`}>
-                <Paper sx={{ p: 0.6, textAlign: "center" }}>
-                  <Box
-                    sx={{
-                      height: 56,
-                      display: "flex",
-                      alignItems: "flex-end",
-                      justifyContent: "center",
-                      gap: 0.3,
-                    }}
+
+          <Box
+            sx={{
+              mt: 1.25,
+              p: { xs: 1.5, sm: 2.25 },
+              borderRadius: "22px",
+              backgroundColor: m3Tokens.surfaceContainerHigh,
+            }}
+          >
+            {!hasRecentActivity ? (
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ py: 3, textAlign: "center" }}
+              >
+                No tasks in the last 14 days yet.
+              </Typography>
+            ) : (
+              <Box
+                role="list"
+                aria-label="Tasks per day, last 14 days"
+                sx={{
+                  display: "flex",
+                  alignItems: "flex-end",
+                  justifyContent: "space-between",
+                  gap: { xs: 0.4, sm: 0.85 },
+                }}
+              >
+                {productivity14.days.map((day, index) => (
+                  <Tooltip
+                    key={`${day.fullDate}-${index}`}
+                    title={`${day.fullDate}: ${day.done}/${day.total} done`}
+                    arrow
                   >
                     <Box
-                      sx={{
-                        width: "40%",
-                        height: `${Math.max(day.totalHeight, day.total > 0 ? 8 : 0)}%`,
-                        bgcolor: "info.main",
-                        borderRadius: 0.8,
-                        opacity: 0.5,
+                      ref={(el: HTMLDivElement | null) => {
+                        dayItemRefs.current[index] = el;
                       }}
-                    />
-                    <Box
-                      sx={{
-                        width: "40%",
-                        height: `${Math.max(day.doneHeight, day.done > 0 ? 8 : 0)}%`,
-                        bgcolor: "success.main",
-                        borderRadius: 0.8,
+                      role="listitem"
+                      tabIndex={index === focusedDayIndex ? 0 : -1}
+                      onFocus={() => setFocusedDayIndex(index)}
+                      onKeyDown={(event) => {
+                        if (event.key === "ArrowLeft") {
+                          event.preventDefault();
+                          focusDay(index - 1);
+                        } else if (event.key === "ArrowRight") {
+                          event.preventDefault();
+                          focusDay(index + 1);
+                        } else if (event.key === "Home") {
+                          event.preventDefault();
+                          focusDay(0);
+                        } else if (event.key === "End") {
+                          event.preventDefault();
+                          focusDay(productivity14.days.length - 1);
+                        }
                       }}
-                    />
-                  </Box>
-                  <Typography variant="caption" color="text.secondary">
-                    {day.label}
-                  </Typography>
-                </Paper>
-              </Grid>
-            ))}
-          </Grid>
+                      aria-label={`${day.fullDate}: ${day.done} of ${day.total} done`}
+                      sx={{
+                        flex: 1,
+                        minWidth: 0,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        borderRadius: "10px",
+                        "&:focus-visible": {
+                          outline: `2px solid ${m3Tokens.primary}`,
+                          outlineOffset: 2,
+                        },
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          height: 88,
+                          width: "100%",
+                          display: "flex",
+                          alignItems: "flex-end",
+                          justifyContent: "center",
+                          gap: "2px",
+                          pb: 0.75,
+                        }}
+                      >
+                        <Box
+                          aria-hidden
+                          sx={{
+                            width: { xs: 5, sm: 7 },
+                            height: `${day.totalHeight}%`,
+                            minHeight: day.total > 0 ? 6 : 3,
+                            bgcolor:
+                              day.total > 0
+                                ? alpha("#A9D4FF", 0.55)
+                                : m3Tokens.surfaceContainerHighest,
+                            borderRadius: 9999,
+                          }}
+                        />
+                        <Box
+                          aria-hidden
+                          sx={{
+                            width: { xs: 5, sm: 7 },
+                            height: `${day.doneHeight}%`,
+                            minHeight: day.done > 0 ? 6 : 3,
+                            bgcolor:
+                              day.done > 0
+                                ? m3Tokens.success
+                                : m3Tokens.surfaceContainerHighest,
+                            borderRadius: 9999,
+                          }}
+                        />
+                      </Box>
+                      <Typography
+                        aria-hidden
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{
+                          fontSize: { xs: "0.62rem", sm: "0.72rem" },
+                          fontWeight: 600,
+                          lineHeight: 1.1,
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      >
+                        {day.label}
+                      </Typography>
+                    </Box>
+                  </Tooltip>
+                ))}
+              </Box>
+            )}
+          </Box>
+
+          {hasRecentActivity && (
+            <>
+              <Button
+                size="small"
+                onClick={() => setShowDailyTable((prev) => !prev)}
+                aria-expanded={showDailyTable}
+                aria-controls="daily-counts-table"
+                sx={{ mt: 1, minHeight: 44, borderRadius: 9999 }}
+              >
+                {showDailyTable ? "Hide daily counts" : "View daily counts"}
+              </Button>
+              {showDailyTable && (
+                <Box
+                  id="daily-counts-table"
+                  component="table"
+                  sx={{
+                    mt: 1,
+                    width: "100%",
+                    borderCollapse: "collapse",
+                    fontSize: "0.85rem",
+                    fontVariantNumeric: "tabular-nums",
+                    "& th, & td": {
+                      textAlign: "left",
+                      py: 0.75,
+                      px: 1,
+                      borderBottom: `1px solid ${alpha(
+                        m3Tokens.onSurface,
+                        0.08
+                      )}`,
+                    },
+                    "& th": {
+                      color: m3Tokens.onSurfaceVariant,
+                      fontWeight: 700,
+                    },
+                  }}
+                >
+                  <caption
+                    style={{
+                      position: "absolute",
+                      width: 1,
+                      height: 1,
+                      overflow: "hidden",
+                      clip: "rect(0 0 0 0)",
+                    }}
+                  >
+                    Tasks per day over the last 14 days
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Total</th>
+                      <th scope="col">Done</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...productivity14.days].reverse().map((day) => (
+                      <tr key={day.fullDate}>
+                        <td>{day.fullDate}</td>
+                        <td>{day.total}</td>
+                        <td>{day.done}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Box>
+              )}
+            </>
+          )}
         </Box>
       </CardContent>
     </Card>

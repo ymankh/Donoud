@@ -1,29 +1,22 @@
 import { useNavigate } from "react-router-dom";
-import { FC, useEffect, useRef, useState } from "react";
+import { FC, useEffect, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
-import {
-  MDXEditor,
-  headingsPlugin,
-  listsPlugin,
-  markdownShortcutPlugin,
-  quotePlugin,
-  tablePlugin,
-  thematicBreakPlugin,
-} from "@mdxeditor/editor";
-import { Note as NoteType, stickyNoteColors, useNotes } from "../hooks/useNotes";
-import ModalComponent from "@/features/tasks/components/ModalComponent";
 import { format } from "date-fns";
-import DeleteNoteButton from "./DeleteNoteButton";
+import { Box, ButtonBase, Typography } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import { CheckRounded } from "@mui/icons-material";
+import {
+  Note as NoteType,
+  stickyNoteColors,
+  useNotes,
+} from "../hooks/useNotes";
 import PinNoteButton from "./PinNoteButton";
-import { Box, Typography } from "@mui/material";
-import { CheckCircle } from "@mui/icons-material";
 import { notesRoutes } from "../routes";
-const item = {
-  hidden: { y: 20, opacity: 0 },
-  visible: { y: 0, opacity: 1 },
-};
+import { getNotePreview } from "../utils/notePreview";
+import { m3Motion, m3Tokens } from "@/app/theme/m3Expressive";
 
 const LONG_PRESS_MS = 450;
+const BODY_LINE_CLAMP = 8;
 
 const Note: FC<{
   note: NoteType;
@@ -31,39 +24,32 @@ const Note: FC<{
   selected?: boolean;
   onToggleSelect?: (id: string) => void;
   onLongPressSelect?: (id: string) => void;
+  /** Show the last-edited time instead of the creation time (e.g. when sorted by modified). */
+  showModified?: boolean;
 }> = ({
   note,
   selectionMode = false,
   selected = false,
   onToggleSelect,
   onLongPressSelect,
+  showModified = false,
 }) => {
   const navigate = useNavigate();
-  const { deleteNote, updateNote } = useNotes();
-  const previewRef = useRef<HTMLDivElement | null>(null);
-  const longPressTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const { updateNote } = useNotes();
+  const longPressTimerRef = useRef<ReturnType<
+    typeof globalThis.setTimeout
+  > | null>(null);
   const longPressTriggeredRef = useRef(false);
-  const [hasOverflow, setHasOverflow] = useState(false);
-  const noteColor = stickyNoteColors[note.color ?? "gold"];
-  const { text: textColor, note: bgColor } = noteColor;
-
-  useEffect(() => {
-    const checkOverflow = () => {
-      const el = previewRef.current;
-      if (!el) return;
-      setHasOverflow(el.scrollHeight - el.clientHeight > 4);
-    };
-
-    const raf = requestAnimationFrame(checkOverflow);
-    const timeout = globalThis.setTimeout(checkOverflow, 120);
-    globalThis.addEventListener("resize", checkOverflow);
-
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(timeout);
-      globalThis.removeEventListener("resize", checkOverflow);
-    };
-  }, [note.text]);
+  const {
+    text: textColor,
+    note: bgColor,
+    accent: accentColor,
+  } = stickyNoteColors[note.color] ?? stickyNoteColors.wheat;
+  const preview = useMemo(
+    () => getNotePreview(note.text, BODY_LINE_CLAMP + 1),
+    [note.text]
+  );
+  const bodyText = preview.body.join("\n");
 
   const clearPressTimer = () => {
     if (longPressTimerRef.current) {
@@ -81,151 +67,186 @@ const Note: FC<{
     }, LONG_PRESS_MS);
   };
 
-  const handlePressEnd = () => {
-    clearPressTimer();
+  useEffect(() => clearPressTimer, []);
+
+  const activate = () => {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
+    if (selectionMode) {
+      onToggleSelect?.(note.id);
+      return;
+    }
+    navigate(notesRoutes.note(note.id));
   };
 
-  useEffect(() => clearPressTimer, []);
+  const accessibleName = preview.title || preview.body[0] || "Empty note";
 
   return (
     <motion.div
-      variants={item}
-      exit={item.hidden}
-      transition={{ duration: 0.2 }}
-      layout="position"
+      whileHover={{ y: -3 }}
+      whileTap={{ scale: 0.985 }}
+      transition={m3Motion.spatialSpring}
       style={{
         backgroundColor: bgColor,
         color: textColor,
-        borderRadius: 8,
-        border: selected ? "2px solid #4FC3F7" : "2px solid transparent",
-        padding: "0.75rem 0.75rem 0.5rem",
+        borderRadius: 24,
+        // Constant 2px border so selecting doesn't shift layout.
+        border: `2px solid ${
+          selected ? m3Tokens.primary : alpha(accentColor, 0.18)
+        }`,
+        boxShadow: selected
+          ? `0 0 0 3px ${alpha(m3Tokens.primary, 0.24)}`
+          : "none",
+        padding: "13px 13px 9px 17px",
         display: "flex",
         flexDirection: "column",
-        gap: 0,
-        width: 280,
-        height: 180,
-        overflow: "hidden",
+        width: "100%",
         position: "relative",
+        boxSizing: "border-box",
       }}
     >
-      {selectionMode && (
-        <Box sx={{ position: "absolute", top: 6, left: 6, zIndex: 2, color: "#4FC3F7" }}>
-          <CheckCircle fontSize="small" sx={{ opacity: selected ? 1 : 0.35 }} />
-        </Box>
-      )}
+      {/* Primary action covers the card; the pin button is a sibling, not a descendant. */}
+      <ButtonBase
+        aria-label={
+          selectionMode
+            ? `${accessibleName}${selected ? ", selected" : ""}`
+            : `Open note: ${accessibleName}`
+        }
+        aria-pressed={selectionMode ? selected : undefined}
+        onClick={activate}
+        onMouseDown={handlePressStart}
+        onMouseUp={clearPressTimer}
+        onMouseLeave={clearPressTimer}
+        onTouchStart={handlePressStart}
+        onTouchEnd={clearPressTimer}
+        onTouchMove={clearPressTimer}
+        sx={{
+          position: "absolute",
+          inset: -2,
+          borderRadius: "24px",
+          zIndex: 0,
+        }}
+      />
       <Box sx={{ position: "absolute", top: 6, right: 6, zIndex: 1 }}>
-        {!selectionMode && (
+        {selectionMode ? (
+          <Box
+            aria-hidden
+            sx={{
+              m: 1,
+              width: 28,
+              height: 28,
+              borderRadius: "50%",
+              display: "grid",
+              placeItems: "center",
+              pointerEvents: "none",
+              backgroundColor: selected
+                ? m3Tokens.primary
+                : alpha(m3Tokens.surfaceContainerHighest, 0.75),
+              color: selected
+                ? m3Tokens.onPrimary
+                : alpha(m3Tokens.onSurface, 0.45),
+              border: selected
+                ? "none"
+                : `1.5px solid ${alpha(m3Tokens.onSurface, 0.35)}`,
+              transition: "all 150ms ease",
+            }}
+          >
+            <CheckRounded sx={{ fontSize: 16, opacity: selected ? 1 : 0.4 }} />
+          </Box>
+        ) : (
           <PinNoteButton
-            color={textColor}
-            onClick={() => updateNote({ ...note, isPined: !note.isPined })}
+            color={accentColor}
+            onClick={() =>
+              updateNote({ ...note, isPined: !note.isPined }, { touch: false })
+            }
             active={Boolean(note.isPined)}
           />
         )}
       </Box>
+
       <Box
-        ref={previewRef}
-        onClick={() => {
-          if (longPressTriggeredRef.current) {
-            longPressTriggeredRef.current = false;
-            return;
-          }
-          if (selectionMode) {
-            onToggleSelect?.(note.id);
-            return;
-          }
-          navigate(notesRoutes.note(note.id));
-        }}
-        onMouseDown={handlePressStart}
-        onMouseUp={handlePressEnd}
-        onMouseLeave={handlePressEnd}
-        onTouchStart={handlePressStart}
-        onTouchEnd={handlePressEnd}
+        aria-hidden
         sx={{
-          display: "block",
-          fontSize: ".8em",
-          flex: 1,
-          minHeight: 0,
-          cursor: "pointer",
-          overflow: "hidden",
           position: "relative",
-          pt: 0.5,
-          pr: 3,
-          "& .mdxeditor-toolbar": { display: "none" },
-          "& .mdxeditor": {
-            height: "100%",
-            minHeight: 0,
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            backgroundColor: "transparent",
-            color: "inherit",
-          },
-          "& .mdxeditor > div": {
-            flex: 1,
-            minHeight: 0,
-          },
-          "& .mdxeditor p, & .mdxeditor li, & .mdxeditor span, & .mdxeditor a, & .mdxeditor code":
-            {
-              color: `${textColor} !important`,
-            },
-          "& .mdxeditor-root-contenteditable": {
-            flex: 1,
-            minHeight: 0,
-            display: "flex",
-            flexDirection: "column",
-            color: `${textColor} !important`,
-          },
-          '& [contenteditable="true"]': {
-            flex: 1,
-            minHeight: "100%",
-            color: `${textColor} !important`,
-            caretColor: `${textColor} !important`,
-          },
-        }}
-      >
-        <MDXEditor
-          markdown={note.text}
-          plugins={[
-            headingsPlugin(),
-            listsPlugin(),
-            quotePlugin(),
-            thematicBreakPlugin(),
-            markdownShortcutPlugin(),
-            tablePlugin(),
-          ]}
-          readOnly={true}
-        />
-      </Box>
-      <Box
-        sx={{
+          pointerEvents: "none",
           display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          mt: 0.5,
-          position: "relative",
-          zIndex: 2,
-          ...(hasOverflow
-            ? {
-                "&::before": {
-                  content: '""',
-                  position: "absolute",
-                  left: 0,
-                  right: 0,
-                  bottom: "100%",
-                  height: 28,
-                  pointerEvents: "none",
-                  background: `linear-gradient(180deg, rgba(0,0,0,0) 0%, ${bgColor} 95%)`,
-                },
-              }
-            : {}),
+          flexDirection: "column",
         }}
       >
-        <Typography variant="caption" sx={{ color: textColor }}>
-          {format(note.date, "yyy MMM d p")}
+        {preview.title && (
+          <Typography
+            component="h3"
+            sx={{
+              pr: 5.5,
+              pt: 0.5,
+              fontWeight: 800,
+              fontSize: "1rem",
+              lineHeight: 1.3,
+              letterSpacing: "-0.01em",
+              color: textColor,
+              display: "-webkit-box",
+              WebkitLineClamp: 3,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+              wordBreak: "break-word",
+              mb: bodyText ? 0.75 : 0,
+            }}
+          >
+            {preview.title}
+          </Typography>
+        )}
+
+        {bodyText ? (
+          <Typography
+            component="p"
+            sx={{
+              // Without a title, the body's first lines sit beside the pin button.
+              pr: preview.title ? 0.5 : 5.5,
+              pt: preview.title ? 0 : 0.5,
+              color: alpha(textColor, 0.92),
+              fontSize: "0.875rem",
+              lineHeight: 1.5,
+              whiteSpace: "pre-line",
+              wordBreak: "break-word",
+              display: "-webkit-box",
+              WebkitLineClamp: BODY_LINE_CLAMP,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }}
+          >
+            {bodyText}
+          </Typography>
+        ) : (
+          !preview.title && (
+            <Typography
+              sx={{
+                pt: 0.5,
+                color: alpha(textColor, 0.6),
+                fontSize: "0.875rem",
+                fontStyle: "italic",
+              }}
+            >
+              Empty note
+            </Typography>
+          )
+        )}
+
+        <Typography
+          variant="caption"
+          sx={{
+            mt: 1.25,
+            color: alpha(textColor, 0.7),
+            fontWeight: 600,
+            fontSize: "0.72rem",
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {showModified ? "Edited " : ""}
+          {format(showModified ? note.lastChange : note.date, "MMM d · p")}
         </Typography>
-        {!selectionMode && <DeleteNoteButton onClick={() => deleteNote(note)} color={textColor} />}
       </Box>
-      <ModalComponent />
     </motion.div>
   );
 };

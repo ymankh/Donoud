@@ -1,17 +1,29 @@
 import { ChangeEvent, FormEvent, useState } from "react";
 import { Bounce, toast } from "react-toastify";
-import { TaskCategory } from "../models/TasksModel";
-import { getBestTaskMatch, getSentenceForTask, randomEmoji } from "../utils/sentencesGenerator";
-import SelectCategory from "./SelectCategory";
+import { TaskCategory, taskCategories } from "../models/TasksModel";
+import {
+  getBestTaskMatch,
+  getSentenceForTask,
+} from "../utils/sentencesGenerator";
 import { useTasks } from "../hooks/useTasks";
-import { Box, TextField, Button, Typography, Stack } from "@mui/material";
+import { Box, Chip, IconButton, InputBase, Typography } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import { AddRounded, CheckRounded } from "@mui/icons-material";
 import { unlockEasterEgg } from "@/shared/utils/engagementTracker";
+import { m3Tokens } from "@/app/theme/m3Expressive";
 
 const EMOJI_COMBO_KEY = "easter-emoji-combo-count";
 const LEGEND_UNLOCK_KEY = "easter-100th-task-unlocked";
 const MAGIC_WORDS = ["moonlight", "stardust", "ضوء القمر", "نجمتي"] as const;
 const FRIDAY_PRAYER_KEY = "easter-friday-prayer-toast";
-const FRIDAY_PRAYER_WORDS = ["pray", "prayer", "صلاة", "دعاء", "quran", "قرآن"] as const;
+const FRIDAY_PRAYER_WORDS = [
+  "pray",
+  "prayer",
+  "صلاة",
+  "دعاء",
+  "quran",
+  "قرآن",
+] as const;
 const LUCKY_SEVEN_MINUTES = new Set([7, 17, 27, 37, 47, 57]);
 const AUTHOR_EASTER_EGGS = [
   {
@@ -45,10 +57,11 @@ const AUTHOR_EASTER_EGGS = [
       "Naguib Mahfouz easter egg found. Great days are built in ordinary streets and small routines, so honor this simple task and let it become part of a bigger life story. 🌇📚",
   },
 ] as const;
-const emojiStartRegex =
-  /^\s*(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}])/u;
+const emojiStartRegex = /^\s*(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}])/u;
 const hasLettersRegex = /\p{L}/u;
 const nonAlphaNumericRegex = /[^\p{L}\p{N}]/gu;
+
+const MIN_TASK_LENGTH = 5;
 
 const AddTaskForm = () => {
   const [task, setTask] = useState("");
@@ -56,30 +69,23 @@ const AddTaskForm = () => {
     useState<TaskCategory>("" as TaskCategory);
   const { addTask, tasks } = useTasks();
 
-  const onChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const onChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setTask(e.target.value);
   };
 
+  const trimmed = task.trim();
+  const canSubmit = trimmed.length >= MIN_TASK_LENGTH;
+  // Inline hint instead of an error toast; only once the user has started typing.
+  const showLengthHint = trimmed.length > 0 && !canSubmit;
+
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (task.length < 5) {
-      toast.error("Task should be at least 5 characters" + randomEmoji(), {
-        transition: Bounce,
-        style: {
-          backgroundColor: "#7F1D1D",
-          color: "#FFFFFF",
-        },
-      });
-      return;
-    }
+    // Enter bypasses the disabled button, so validate here too.
+    if (!canSubmit) return;
 
     const showToast = (sentence: string) => {
       toast.success(sentence, {
         transition: Bounce,
-        style: {
-          backgroundColor: "#14532D",
-          color: "#FFFFFF",
-        },
       });
     };
 
@@ -146,7 +152,10 @@ const AddTaskForm = () => {
         toast.info("Caps lock prophecy unlocked. 📣");
       }
 
-      if (trimmedTask.length === 5 && unlockEasterEgg("tiny-task", "tasks:add-tiny")) {
+      if (
+        trimmedTask.length === 5 &&
+        unlockEasterEgg("tiny-task", "tasks:add-tiny")
+      ) {
         toast.success("Tiny task unlocked: exactly five characters. 🤏");
       }
 
@@ -179,7 +188,9 @@ const AddTaskForm = () => {
         const hasPrayerWord = FRIDAY_PRAYER_WORDS.some((word) =>
           lowered.includes(word.toLocaleLowerCase())
         );
-        const fridayKey = `${FRIDAY_PRAYER_KEY}-${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+        const fridayKey = `${FRIDAY_PRAYER_KEY}-${now.getFullYear()}-${
+          now.getMonth() + 1
+        }-${now.getDate()}`;
         if (hasPrayerWord && !sessionStorage.getItem(fridayKey)) {
           toast.success("Jumu'ah special unlocked. ✨");
           sessionStorage.setItem(fridayKey, "true");
@@ -194,47 +205,170 @@ const AddTaskForm = () => {
       if (foundAuthor) {
         toast.info(foundAuthor.message, {
           autoClose: 9000,
-          style: {
-            backgroundColor: "#0C4A6E",
-            color: "#FFFFFF",
-          },
         });
       }
     };
 
-    handleTask(task);
-    handleEasterEggs(task, tasks.length + 1);
-    addTask(task, selectedTaskCategory);
+    handleTask(trimmed);
+    handleEasterEggs(trimmed, tasks.length + 1);
+    addTask(trimmed, selectedTaskCategory);
     setTask("");
     setSelectedTaskCategory("");
   };
 
   return (
-    <form onSubmit={onSubmit}>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="body2" sx={{ mb: 1 }}>
-          Add a new task
-        </Typography>
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-          <Box sx={{ flex: "1 1 auto" }}>
-            <TextField
-              fullWidth
-              size="small"
-              id="Task"
-              placeholder="ex water the plant..."
-              value={task}
-              onChange={onChange}
-            />
-          </Box>
-          <Box sx={{ width: { xs: "100%", sm: 180 } }}>
-            <SelectCategory selectedTaskCategory={selectedTaskCategory} handelSelect={(value: TaskCategory) => setSelectedTaskCategory(value)} />
-          </Box>
-        </Stack>
+    <Box
+      component="form"
+      onSubmit={onSubmit}
+      aria-label="Add a task"
+      sx={{
+        p: 1,
+        borderRadius: "28px",
+        backgroundColor: m3Tokens.surfaceContainerLow,
+      }}
+    >
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 1,
+          pl: 2.5,
+          pr: "6px",
+          py: "6px",
+          borderRadius: 9999,
+          backgroundColor: m3Tokens.surfaceContainerHigh,
+          transition: "box-shadow 160ms ease",
+          "&:focus-within": {
+            boxShadow: `0 0 0 2px ${alpha(m3Tokens.primary, 0.6)}`,
+          },
+        }}
+      >
+        <InputBase
+          fullWidth
+          id="Task"
+          placeholder="Add a task…"
+          value={task}
+          onChange={onChange}
+          inputProps={{
+            "aria-label": "Task name",
+            "aria-describedby": showLengthHint ? "task-length-hint" : undefined,
+            "aria-invalid": showLengthHint || undefined,
+            enterKeyHint: "done",
+            autoComplete: "off",
+          }}
+          sx={{ fontSize: "1rem", color: m3Tokens.onSurface }}
+        />
+        <IconButton
+          type="submit"
+          aria-label="Add task"
+          disabled={!canSubmit}
+          sx={{
+            // Concentric with the pill: a circle inset by the pill's 6px padding.
+            width: 44,
+            height: 44,
+            flexShrink: 0,
+            borderRadius: "50%",
+            backgroundColor: m3Tokens.primary,
+            color: m3Tokens.onPrimary,
+            transition:
+              "transform 160ms cubic-bezier(0.2, 0, 0, 1), background-color 150ms ease",
+            "&:hover": { backgroundColor: m3Tokens.onPrimaryContainer },
+            "&:active": { transform: "scale(0.92)" },
+            "&.Mui-disabled": {
+              backgroundColor: alpha(m3Tokens.onSurface, 0.1),
+              color: alpha(m3Tokens.onSurface, 0.38),
+            },
+          }}
+        >
+          <AddRounded />
+        </IconButton>
       </Box>
-      <Button type="submit" variant="contained" color="primary" size="large">
-        Add task
-      </Button>
-    </form>
+
+      {showLengthHint && (
+        <Typography
+          id="task-length-hint"
+          variant="caption"
+          role="status"
+          sx={{
+            display: "block",
+            px: 2.5,
+            pt: 0.75,
+            color: m3Tokens.onSurfaceVariant,
+            fontWeight: 600,
+          }}
+        >
+          {MIN_TASK_LENGTH - trimmed.length} more character
+          {MIN_TASK_LENGTH - trimmed.length === 1 ? "" : "s"} to add this task
+        </Typography>
+      )}
+
+      <Box
+        role="group"
+        aria-label="Category (optional)"
+        sx={{
+          display: "flex",
+          gap: 0.75,
+          px: 1,
+          pt: 1,
+          pb: { xs: 0.75, sm: 0.25 },
+          // Phones: swipeable row with an edge fade. Larger screens: wrap so every chip is reachable by mouse.
+          flexWrap: { xs: "nowrap", sm: "wrap" },
+          overflowX: { xs: "auto", sm: "visible" },
+          scrollbarWidth: "none",
+          "&::-webkit-scrollbar": { display: "none" },
+          maskImage: {
+            xs: "linear-gradient(90deg, #000 88%, transparent)",
+            sm: "none",
+          },
+          // Trailing space so the last chip can scroll fully clear of the fade.
+          "&::after": { content: '""', flex: { xs: "0 0 32px", sm: "0 0 0" } },
+        }}
+      >
+        {taskCategories.map((category) => {
+          const isSelected = selectedTaskCategory === category;
+          return (
+            <Chip
+              key={category}
+              aria-pressed={isSelected}
+              label={category}
+              clickable
+              onClick={() =>
+                setSelectedTaskCategory(isSelected ? "" : category)
+              }
+              icon={isSelected ? <CheckRounded /> : undefined}
+              sx={{
+                flexShrink: 0,
+                height: 36,
+                position: "relative",
+                // 36px chip, 44px hit area.
+                "&::after": {
+                  content: '""',
+                  position: "absolute",
+                  inset: "-4px 0",
+                },
+                borderRadius: "12px",
+                fontWeight: 600,
+                backgroundColor: isSelected
+                  ? m3Tokens.secondaryContainer
+                  : "transparent",
+                color: isSelected
+                  ? m3Tokens.onSecondaryContainer
+                  : m3Tokens.onSurfaceVariant,
+                border: `1px solid ${
+                  isSelected ? "transparent" : m3Tokens.outline
+                }`,
+                "& .MuiChip-icon": { color: "inherit", fontSize: 18 },
+                "&:hover": {
+                  backgroundColor: isSelected
+                    ? m3Tokens.secondaryContainer
+                    : alpha(m3Tokens.onSurface, 0.08),
+                },
+              }}
+            />
+          );
+        })}
+      </Box>
+    </Box>
   );
 };
 

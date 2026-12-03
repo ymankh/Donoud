@@ -217,6 +217,10 @@ export const clearMessageHistory = () => {
   writeToStorage(MESSAGE_HISTORY_KEY, []);
 };
 
+export const restoreMessageHistory = (entries: MessageHistoryEntry[]) => {
+  writeToStorage(MESSAGE_HISTORY_KEY, entries.slice(0, MAX_MESSAGE_HISTORY));
+};
+
 export const getAchievementHistory = () =>
   readFromStorage<AchievementUnlockEntry[]>(ACHIEVEMENT_HISTORY_KEY, []);
 

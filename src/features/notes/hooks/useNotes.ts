@@ -12,24 +12,32 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { useCallback, useMemo } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { useUIState } from "@/shared/hooks/useUIState";
+import { showUndoToast } from "@/shared/utils/undoToast";
+
+const restoreRecords = (notes: NoteRecord[], folders: FolderRecord[]) => {
+  const missingFolders = folders.filter((folder) => !foldersCollection.state.has(folder.id));
+  const missingNotes = notes.filter((note) => !notesCollection.state.has(note.id));
+  if (missingFolders.length) foldersCollection.insert(missingFolders);
+  if (missingNotes.length) notesCollection.insert(missingNotes);
+};
 
 // Move this to a shared location or duplicate for now.
 export const stickyNoteColors = {
-  gold: { note: "#FFD700", text: "#000000" },
-  darkOrange: { note: "#FF8C00", text: "#000000" },
-  hotPink: { note: "#FF69B4", text: "#000000" },
-  darkTurquoise: { note: "#00CED1", text: "#000000" },
-  greenYellow: { note: "#ADFF2F", text: "#000000" },
-  tomatoRed: { note: "#FF6347", text: "#000000" },
-  lightSkyBlue: { note: "#87CEFA", text: "#000000" },
-  plum: { note: "#DDA0DD", text: "#000000" },
-  mediumSpringGreen: { note: "#00FA9A", text: "#000000" },
-  lightCoral: { note: "#F08080", text: "#000000" },
-  moccasin: { note: "#FFE4B5", text: "#000000" },
-  paleTurquoise: { note: "#AFEEEE", text: "#000000" },
-  lavender: { note: "#E6E6FA", text: "#000000" },
-  wheat: { note: "#F5DEB3", text: "#000000" },
-  lightPink: { note: "#FFB6C1", text: "#000000" },
+  gold: { note: "#302819", text: "#F6E7C8", accent: "#EBC351", label: "Honey Gold" },
+  darkOrange: { note: "#332219", text: "#F9DFD0", accent: "#F2995D", label: "Warm Amber" },
+  hotPink: { note: "#331D2A", text: "#FBD6EA", accent: "#F08CC0", label: "Berry Rose" },
+  darkTurquoise: { note: "#182D30", text: "#CFEFF3", accent: "#5ECBD4", label: "Deep Teal" },
+  greenYellow: { note: "#262E1B", text: "#E4F1CE", accent: "#B5DB6B", label: "Olive Lime" },
+  tomatoRed: { note: "#351E1D", text: "#FCD8D5", accent: "#F08074", label: "Terracotta" },
+  lightSkyBlue: { note: "#1A2936", text: "#D5E9FA", accent: "#7EC2F8", label: "Sky Mist" },
+  plum: { note: "#2D2134", text: "#EEDCF8", accent: "#CFA0E8", label: "Soft Plum" },
+  mediumSpringGreen: { note: "#182E25", text: "#D0F3E4", accent: "#66D9A8", label: "Mint Leaf" },
+  lightCoral: { note: "#342124", text: "#FADADD", accent: "#EE8D96", label: "Coral Dusk" },
+  moccasin: { note: "#30271E", text: "#F5E5D3", accent: "#E6BC8A", label: "Warm Sand" },
+  paleTurquoise: { note: "#1B2E30", text: "#D6F1F3", accent: "#88D6DC", label: "Sea Glass" },
+  lavender: { note: "#262336", text: "#E5E0FA", accent: "#B3A6F2", label: "Lavender" },
+  wheat: { note: "#2B2620", text: "#EFE6D8", accent: "#D9C3A3", label: "Parchment" },
+  lightPink: { note: "#33222A", text: "#F9DCE8", accent: "#EDA6C2", label: "Blush Pink" },
 } as const;
 
 export type StickyNoteColor = keyof typeof stickyNoteColors;
@@ -132,13 +140,21 @@ export const useNotes = () => {
   );
 
   const deleteNote = useCallback((deletedNote: Note) => {
+    const snapshot = notesCollection.state.get(deletedNote.id);
+    if (!snapshot) return;
     notesCollection.delete(deletedNote.id);
+    if (snapshot.text.trim() === "") return;
+    showUndoToast("Note deleted", () => restoreRecords([{ ...snapshot }], []));
   }, []);
 
-  const updateNote = useCallback((updatedNote: Note) => {
+  /**
+   * Persists a note. `touch` (default true) stamps `lastChange` with now; pass false for
+   * metadata-only edits (pin, colour, folder) or when the caller already set `lastChange`.
+   */
+  const updateNote = useCallback((updatedNote: Note, { touch = true }: { touch?: boolean } = {}) => {
     const nextNote = toNoteRecord({
       ...updatedNote,
-      lastChange: new Date(),
+      lastChange: touch ? new Date() : updatedNote.lastChange,
       color: updatedNote.color,
     });
     notesCollection.update(updatedNote.id, (draft) => {
@@ -300,12 +316,28 @@ export const useNotes = () => {
         .map((note) => note.id);
 
       const allNoteIds = new Set([...noteIds, ...noteIdsFromDeletedFolders]);
+      const noteSnapshots = Array.from(allNoteIds)
+        .map((id) => notesCollection.state.get(id))
+        .filter((note): note is NoteRecord => Boolean(note))
+        .map((note) => ({ ...note }));
+      const folderSnapshots = Array.from(allDeletedFolderIds)
+        .map((id) => foldersCollection.state.get(id))
+        .filter((folder): folder is FolderRecord => Boolean(folder))
+        .map((folder) => ({ ...folder }));
 
       if (allNoteIds.size) {
         notesCollection.delete(Array.from(allNoteIds));
       }
       if (allDeletedFolderIds.size) {
         foldersCollection.delete(Array.from(allDeletedFolderIds));
+      }
+
+      const deletedCount = noteSnapshots.length + folderSnapshots.length;
+      if (deletedCount > 0) {
+        showUndoToast(
+          `${deletedCount} ${deletedCount === 1 ? "item" : "items"} deleted`,
+          () => restoreRecords(noteSnapshots, folderSnapshots)
+        );
       }
 
       const currentUI = uiStateCollection.state.get("global");

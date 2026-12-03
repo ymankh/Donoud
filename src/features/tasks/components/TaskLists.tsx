@@ -1,9 +1,10 @@
 import OldTaskList from "./OldTaskList";
 import TaskList from "./TaskList";
-import { Container, Box } from "@mui/material";
+import { Container, Box, Chip, Stack, Typography } from "@mui/material";
 import { Task } from "../models/TasksModel";
 import { useTasks } from "../hooks/useTasks";
 import { useFilter } from "@/shared/hooks/useFilter";
+import { m3Layout, m3Tokens } from "@/app/theme/m3Expressive";
 
 const TaskLists = () => {
   const { filter } = useFilter();
@@ -15,20 +16,17 @@ const TaskLists = () => {
     (acc: { [key: string]: Task[] }, task: Task) => {
       if (isTaskFiltered(task, filter)) return acc;
 
-      // Get the date string in YYYY-MM-DD format
+      // Get the date string
       const dateKey = task.date.toDateString();
 
-      // Check if the date key already exists in the accumulator
       if (dateKey === today) {
         tasks.push(task);
         return acc;
       }
       if (!acc[dateKey]) {
-        // If not, create a new array for that date
         acc[dateKey] = [task];
         return acc;
       }
-      // If yes, push the task to the existing array
       acc[dateKey].push(task);
 
       return acc;
@@ -36,11 +34,15 @@ const TaskLists = () => {
     {}
   );
 
+  const sortedOldEntries = Object.entries(oldTasks).sort(
+    (a, b) => new Date(b[0]).getTime() - new Date(a[0]).getTime()
+  );
+
   return (
     <>
       <TaskList tasks={tasks} />
 
-      <Container maxWidth="md" sx={{ py: 2, height: "100%", mb: 12 }}>
+      <Container maxWidth="md" sx={{ pt: 2, height: "100%", pb: m3Layout.pageBottomPadding }}>
         <Box
           sx={{
             display: "flex",
@@ -50,16 +52,36 @@ const TaskLists = () => {
           }}
         >
           <Box sx={{ width: "100%" }}>
-            {Object.entries(oldTasks)
-              .sort(
-                (a, b) =>
-                  new Date(b[0]).getTime() - new Date(a[0]).getTime()
-              )
-              .map(([key, tasks]) => {
-                return (
-                  <OldTaskList key={key} tasks={tasks} eventKey={key} />
-                );
-              })}
+            {sortedOldEntries.length > 0 && (
+              <Stack
+                direction="row"
+                alignItems="center"
+                spacing={1.25}
+                sx={{ mb: 1.75, px: 0.75 }}
+              >
+                <Typography
+                  variant="subtitle1"
+                  component="h2"
+                  sx={{ fontWeight: 800, color: m3Tokens.onSurface }}
+                >
+                  Previous Days
+                </Typography>
+                <Chip
+                  size="small"
+                  label={`${sortedOldEntries.length} ${sortedOldEntries.length === 1 ? "day" : "days"}`}
+                  sx={{
+                    height: 24,
+                    fontSize: "0.72rem",
+                    backgroundColor: m3Tokens.surfaceContainerHigh,
+                    color: m3Tokens.onSurfaceVariant,
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                />
+              </Stack>
+            )}
+            {sortedOldEntries.map(([key, dayTasks]) => (
+              <OldTaskList key={key} tasks={dayTasks} eventKey={key} />
+            ))}
           </Box>
         </Box>
       </Container>
