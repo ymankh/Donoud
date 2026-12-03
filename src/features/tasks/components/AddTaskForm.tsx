@@ -15,6 +15,8 @@ import { m3Tokens } from "@/app/theme/m3Expressive";
 const EMOJI_COMBO_KEY = "easter-emoji-combo-count";
 const LEGEND_UNLOCK_KEY = "easter-100th-task-unlocked";
 const MAGIC_WORDS = ["moonlight", "stardust", "ضوء القمر", "نجمتي"] as const;
+const ARABIC_MAGIC_WORDS = new Set(["ضوء القمر", "نجمتي"]);
+const PROCRASTINATE_WORDS = ["procrastinate", "do nothing", "تسويف"] as const;
 const FRIDAY_PRAYER_KEY = "easter-friday-prayer-toast";
 const FRIDAY_PRAYER_WORDS = [
   "pray",
@@ -30,31 +32,27 @@ const AUTHOR_EASTER_EGGS = [
     id: "tolkien",
     triggers: ["tolkien", "j.r.r. tolkien", "hobbit", "middle earth"],
     message:
-      "You invoked Tolkien mode. One task may seem small, but even the smallest step can shift the map of your entire day. Keep walking your road with courage and consistency. 📜🧭",
+      "Not all who wander are lost, but this task has a deadline. 🧭",
   },
   {
     id: "dostoevsky",
     triggers: ["dostoevsky", "crime and punishment", "karamazov"],
-    message:
-      "Dostoevsky easter egg unlocked. Deep work begins when you face the hard task instead of escaping it; finish this one honestly, and the next decision becomes lighter. 🕯️📘",
+    message: "The task is simple. The inner monologue is 40 pages. 🕯️",
   },
   {
     id: "orwell",
     triggers: ["orwell", "1984", "animal farm", "george orwell"],
-    message:
-      "Orwell signal detected. Clear words create clear thought, so write your next task in plain language and execute it exactly. Precision is power. 📝⚙️",
+    message: "All tasks are equal, but this one is more equal. 🐷",
   },
   {
     id: "agatha",
     triggers: ["agatha", "agatha christie", "poirot", "marple"],
-    message:
-      "Agatha Christie mystery unlocked. Treat your backlog like clues: sort by evidence, remove noise, and solve one item at a time until the story closes cleanly. 🔍🗂️",
+    message: "The butler did it. Your task is still open. 🔍",
   },
   {
     id: "mahfouz",
     triggers: ["mahfouz", "naguib mahfouz", "محفوظ", "نجيب محفوظ"],
-    message:
-      "Naguib Mahfouz easter egg found. Great days are built in ordinary streets and small routines, so honor this simple task and let it become part of a bigger life story. 🌇📚",
+    message: "One small errand. A whole novel on the way home. 📚",
   },
 ] as const;
 const emojiStartRegex = /^\s*(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}])/u;
@@ -101,7 +99,8 @@ const AddTaskForm = () => {
         totalTasksAfterAdd === 100 &&
         !localStorage.getItem(LEGEND_UNLOCK_KEY)
       ) {
-        toast.success("Legend mode unlocked: 100 tasks reached. 🏆");
+        toast.success("100 tasks! The swan brought out the good plates. 🏆");
+        unlockEasterEgg("legend-100", "tasks:100th");
         localStorage.setItem(LEGEND_UNLOCK_KEY, "true");
       }
 
@@ -109,7 +108,10 @@ const AddTaskForm = () => {
         const nextCombo =
           Number(sessionStorage.getItem(EMOJI_COMBO_KEY) || "0") + 1;
         if (nextCombo >= 3) {
-          toast.success("Emoji combo unlocked. Pure vibes. ✨");
+          toast.success(
+            "Three emoji tasks in a row. The swan speaks emoji now. ✨"
+          );
+          unlockEasterEgg("emoji-combo", "tasks:emoji-combo");
           sessionStorage.removeItem(EMOJI_COMBO_KEY);
         } else {
           sessionStorage.setItem(EMOJI_COMBO_KEY, String(nextCombo));
@@ -126,9 +128,24 @@ const AddTaskForm = () => {
       if (foundMagicWord) {
         const magicKey = `easter-magic-word-${foundMagicWord.toLocaleLowerCase()}`;
         if (!sessionStorage.getItem(magicKey)) {
-          toast.info("Secret keyword found. The stars noticed. ✨");
+          const isArabic = ARABIC_MAGIC_WORDS.has(foundMagicWord);
+          toast.info(
+            isArabic
+              ? "النجوم لاحظت ✨"
+              : "The stars noticed what you typed. ✨"
+          );
+          unlockEasterEgg("magic-word", "tasks:magic-word");
           sessionStorage.setItem(magicKey, "true");
         }
+      }
+
+      if (
+        PROCRASTINATE_WORDS.some((word) => lowered.includes(word)) &&
+        unlockEasterEgg("procrastinator", "tasks:procrastinator")
+      ) {
+        toast.info(
+          "Bold strategy: scheduling procrastination. The swan approves. 🛋️"
+        );
       }
 
       const now = new Date();
@@ -140,7 +157,9 @@ const AddTaskForm = () => {
         normalized === reversed &&
         unlockEasterEgg("palindrome-task", "tasks:add-palindrome")
       ) {
-        toast.info("Palindrome detected. Mirror words unlocked. 🪞");
+        toast.info(
+          "Palindrome! Reads the same backward. Still due forward. 🪞"
+        );
       }
 
       if (
@@ -149,14 +168,14 @@ const AddTaskForm = () => {
         trimmedTask === trimmedTask.toLocaleUpperCase() &&
         unlockEasterEgg("caps-lock-prophecy", "tasks:add-caps")
       ) {
-        toast.info("Caps lock prophecy unlocked. 📣");
+        toast.info("WHY ARE WE YELLING?! (Task added anyway.) 📣");
       }
 
       if (
         trimmedTask.length === 5 &&
         unlockEasterEgg("tiny-task", "tasks:add-tiny")
       ) {
-        toast.success("Tiny task unlocked: exactly five characters. 🤏");
+        toast.success("Five characters. Fits neatly under a wing. 🤏");
       }
 
       const minutes = now.getMinutes();
@@ -165,7 +184,9 @@ const AddTaskForm = () => {
         minutes <= 15 &&
         unlockEasterEgg("sunrise-entry", "tasks:add-sunrise")
       ) {
-        toast.info("Sunrise entry unlocked. ☀️");
+        toast.info(
+          "Up before the sun. The swan is impressed and barely awake. ☀️"
+        );
       }
 
       if (
@@ -173,14 +194,19 @@ const AddTaskForm = () => {
         minutes <= 10 &&
         unlockEasterEgg("moonwalker-entry", "tasks:add-moonwalker")
       ) {
-        toast.info("Moonwalker entry unlocked. 🌙");
+        toast.info("Adding tasks at midnight? Smooth criminal. 🕺🌙");
       }
 
       if (
         LUCKY_SEVEN_MINUTES.has(minutes) &&
         unlockEasterEgg("lucky-seven", "tasks:add-lucky-seven")
       ) {
-        toast.info("Lucky seven unlocked. 🎰");
+        toast.info(
+          `Logged at :${String(minutes).padStart(
+            2,
+            "0"
+          )}. Luck slightly increased. 🍀`
+        );
       }
 
       const isFriday = now.getDay() === 5;
@@ -192,7 +218,8 @@ const AddTaskForm = () => {
           now.getMonth() + 1
         }-${now.getDate()}`;
         if (hasPrayerWord && !sessionStorage.getItem(fridayKey)) {
-          toast.success("Jumu'ah special unlocked. ✨");
+          toast.success("Jumu'ah Mubarak · جمعة مباركة 🕌✨");
+          unlockEasterEgg("jumuah-special", "tasks:jumuah");
           sessionStorage.setItem(fridayKey, "true");
         }
       }
@@ -204,8 +231,9 @@ const AddTaskForm = () => {
       );
       if (foundAuthor) {
         toast.info(foundAuthor.message, {
-          autoClose: 9000,
+          autoClose: 7000,
         });
+        unlockEasterEgg("literary-muse", `tasks:author-${foundAuthor.id}`);
       }
     };
 

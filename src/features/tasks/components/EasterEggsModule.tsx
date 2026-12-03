@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -14,17 +15,29 @@ import {
   Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { AutoAwesomeRounded } from "@mui/icons-material";
+import {
+  AutoAwesomeRounded,
+  PlayArrowRounded,
+  StopRounded,
+} from "@mui/icons-material";
+import { toast } from "react-toastify";
 import {
   easterEggCatalog,
   engagementUpdateEvent,
   getEasterEggHistory,
+  unlockEasterEgg,
   type AchievementUnlockEntry,
 } from "@/shared/utils/engagementTracker";
+import { useActiveVisualEgg } from "@/shared/hooks/useActiveVisualEgg";
+import {
+  isVisualEggKey,
+  setVisualEggOverride,
+} from "@/shared/utils/visualEasterEggs";
 import { m3Tokens } from "@/app/theme/m3Expressive";
 
 const EasterEggsModule: React.FC = () => {
   const [history, setHistory] = useState<AchievementUnlockEntry[]>([]);
+  const { activeEgg, isPreviewOverride } = useActiveVisualEgg();
 
   useEffect(() => {
     const reload = () => {
@@ -44,6 +57,18 @@ const EasterEggsModule: React.FC = () => {
   }, [history]);
 
   const discovered = easterEggCatalog.filter((egg) => historyMap.has(egg.key));
+
+  useEffect(() => {
+    if (
+      discovered.length === 7 &&
+      !historyMap.has("egg-about-eggs") &&
+      unlockEasterEgg("egg-about-eggs", "stats:easter-eggs")
+    ) {
+      toast.info("You came to count eggs and left with another. 🥚", {
+        toastId: "egg-about-eggs",
+      });
+    }
+  }, [discovered.length, historyMap]);
   const progressValue =
     easterEggCatalog.length === 0
       ? 0
@@ -96,6 +121,10 @@ const EasterEggsModule: React.FC = () => {
           <List dense sx={{ py: 0, display: "flex", flexDirection: "column", gap: 1 }}>
             {discovered.map((egg) => {
               const unlocked = historyMap.get(egg.key);
+              const visualKey = isVisualEggKey(egg.key) ? egg.key : null;
+              const isReplaying = Boolean(
+                visualKey && isPreviewOverride && activeEgg === visualKey
+              );
               return (
                 <ListItem
                   key={egg.key}
@@ -145,6 +174,26 @@ const EasterEggsModule: React.FC = () => {
                     }
                     slotProps={{ secondary: { sx: { mt: 0.3 } } }}
                   />
+                  {visualKey && (
+                    <Button
+                      size="small"
+                      variant={isReplaying ? "contained" : "outlined"}
+                      color="primary"
+                      startIcon={
+                        isReplaying ? (
+                          <StopRounded fontSize="small" />
+                        ) : (
+                          <PlayArrowRounded fontSize="small" />
+                        )
+                      }
+                      onClick={() =>
+                        setVisualEggOverride(isReplaying ? null : visualKey)
+                      }
+                      sx={{ minHeight: 44, flexShrink: 0 }}
+                    >
+                      {isReplaying ? "Stop" : "Replay"}
+                    </Button>
+                  )}
                 </ListItem>
               );
             })}

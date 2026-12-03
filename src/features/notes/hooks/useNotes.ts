@@ -13,6 +13,73 @@ import { useCallback, useMemo } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { useUIState } from "@/shared/hooks/useUIState";
 import { showUndoToast } from "@/shared/utils/undoToast";
+import { toast } from "react-toastify";
+import { unlockEasterEgg } from "@/shared/utils/engagementTracker";
+
+const checkNoteEasterEggs = (note: Note) => {
+  const firstLine = note.text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+
+  if (firstLine) {
+    const cleanTitle = firstLine.replace(/^#+\s*/, "").trim().toLocaleLowerCase();
+    if (
+      (cleanTitle === "ugly duckling" || cleanTitle === "البطة القبيحة") &&
+      unlockEasterEgg("ugly-duckling", "notes:title")
+    ) {
+      toast.info("Plot twist: it was a swan all along. 🦢✨");
+    }
+
+    if (
+      /^>\s*dear swan,\s*\S/i.test(firstLine) &&
+      unlockEasterEgg("postcard-from-the-pond", "notes:blockquote")
+    ) {
+      toast.info("Your letter reached the pond. 💌");
+    }
+  }
+
+  const allNoteRecords = Array.from(notesCollection.state.values());
+  const pinnedCount = allNoteRecords.filter((n) => n.isPined).length;
+  if (pinnedCount >= 5 && unlockEasterEgg("pin-hoarder", "notes:pin")) {
+    toast.info("If everything is pinned, is anything pinned? 📌");
+  }
+
+  const sameFolderColors = new Set(
+    allNoteRecords
+      .filter((n) => (n.folderId ?? "") === (note.folderId ?? "") && n.text.trim() !== "")
+      .map((n) => n.color)
+  );
+  if (
+    sameFolderColors.size >= 5 &&
+    unlockEasterEgg("sticky-rainbow", "notes:colors")
+  ) {
+    toast.success("You made a rainbow out of reminders. 🌈");
+  }
+};
+
+const checkFolderEasterEggs = (name: string, folderId: string) => {
+  if (
+    name.trim().toLocaleLowerCase() === "untitled folder" &&
+    unlockEasterEgg("folder-in-disguise", "notes:folder-name")
+  ) {
+    toast.info("Bold name for a folder in hiding. 🥸");
+  }
+
+  let depth = 0;
+  const visited = new Set<string>();
+  let cursor: string | undefined = folderId;
+  while (cursor && !visited.has(cursor)) {
+    visited.add(cursor);
+    const record = foldersCollection.state.get(cursor);
+    if (!record) break;
+    depth += 1;
+    cursor = record.parentId;
+  }
+  if (depth >= 4 && unlockEasterEgg("folder-labyrinth", "notes:folder-depth")) {
+    toast.info("Four folders deep. Hope you brought breadcrumbs. 🧭");
+  }
+};
 
 const restoreRecords = (notes: NoteRecord[], folders: FolderRecord[]) => {
   const missingFolders = folders.filter((folder) => !foldersCollection.state.has(folder.id));
@@ -164,6 +231,7 @@ export const useNotes = () => {
       draft.color = nextNote.color;
       draft.folderId = nextNote.folderId;
     });
+    checkNoteEasterEggs(updatedNote);
   }, []);
 
   const createFolder = useCallback(
@@ -173,6 +241,7 @@ export const useNotes = () => {
         parentId === undefined ? currentUI?.selectedFolder || undefined : parentId || undefined;
       const newFolder: FolderRecord = { id: uuidv4(), name, parentId: resolvedParentId };
       foldersCollection.insert(newFolder);
+      checkFolderEasterEggs(name, newFolder.id);
       setSelectedFolder(newFolder.id);
       return newFolder.id;
     },
@@ -183,6 +252,7 @@ export const useNotes = () => {
     foldersCollection.update(id, (draft) => {
       draft.name = name;
     });
+    checkFolderEasterEggs(name, id);
   }, []);
 
   const deleteFolder = useCallback(

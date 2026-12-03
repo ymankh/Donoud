@@ -1,8 +1,11 @@
 import { Box, Button, Typography } from "@mui/material";
 import { toast } from "react-toastify";
 import { m3Tokens } from "@/app/theme/m3Expressive";
+import { unlockEasterEgg } from "@/shared/utils/engagementTracker";
 
 const UNDO_WINDOW_MS = 5000;
+const CHANGE_OF_HEART_WINDOW_MS = 60_000;
+const recentUndoTimestamps: number[] = [];
 
 /**
  * Shows an M3-style snackbar with an "Undo" action.
@@ -23,6 +26,21 @@ export const showUndoToast = (message: string, onUndo: () => void) => {
             undone = true;
             onUndo();
             closeToast?.();
+
+            const now = Date.now();
+            recentUndoTimestamps.push(now);
+            while (
+              recentUndoTimestamps.length > 0 &&
+              now - recentUndoTimestamps[0] > CHANGE_OF_HEART_WINDOW_MS
+            ) {
+              recentUndoTimestamps.shift();
+            }
+            if (
+              recentUndoTimestamps.length >= 3 &&
+              unlockEasterEgg("change-of-heart", "app:undo")
+            ) {
+              toast.info("Indecisive? The swan has seen worse. ↩️");
+            }
           }}
           sx={{
             minHeight: 44,

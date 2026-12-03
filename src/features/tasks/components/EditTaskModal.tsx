@@ -19,7 +19,9 @@ import {
 import { DeleteOutlineRounded } from "@mui/icons-material";
 import { alpha } from "@mui/material/styles";
 import { v4 as uuidv4 } from "uuid";
+import { toast } from "react-toastify";
 import { m3Tokens } from "@/app/theme/m3Expressive";
+import { unlockEasterEgg } from "@/shared/utils/engagementTracker";
 
 const EditTaskModal = () => {
   const { modalOpen, close } = useModal();
@@ -54,6 +56,12 @@ const EditTaskModal = () => {
     ];
     setEditedTask({ ...editedTask, subTasks: nextSubTasks });
     setNewSubTask("");
+    if (
+      nextSubTasks.length >= 10 &&
+      unlockEasterEgg("matryoshka", "tasks:subtasks")
+    ) {
+      toast.info("That's not a task, that's a saga. 🪆");
+    }
   };
 
   const toggleSubTask = (subTaskId: string) => {
@@ -62,6 +70,13 @@ const EditTaskModal = () => {
       subTask.id === subTaskId ? { ...subTask, done: !subTask.done } : subTask
     );
     setEditedTask({ ...editedTask, subTasks: nextSubTasks });
+    if (
+      nextSubTasks.length >= 3 &&
+      nextSubTasks.every((subTask) => subTask.done) &&
+      unlockEasterEgg("last-duck-in-line", "tasks:subtasks")
+    ) {
+      toast.success("All your ducks are in a row. The swan counted. 🦆");
+    }
   };
 
   const removeSubTask = (subTaskId: string) => {

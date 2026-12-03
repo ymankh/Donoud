@@ -19,6 +19,8 @@ import {
   recordMessageHistory,
   unlockEasterEgg,
 } from "@/shared/utils/engagementTracker";
+import { useActiveVisualEgg } from "@/shared/hooks/useActiveVisualEgg";
+import { AmbientEffectsLayer } from "@/shared/components/visualEggs/AmbientEffectsLayer";
 
 import "react-toastify/dist/ReactToastify.css";
 import "@fontsource/roboto/300.css";
@@ -62,9 +64,22 @@ const mdxDarkVars = {
 const AppShell = () => {
   const { pathname } = useLocation();
   const isEditor = pathname.startsWith("/notes/note/");
+  const { activeEgg } = useActiveVisualEgg();
   return (
     <>
-      <Box sx={{ pl: { md: isEditor ? 0 : `${NAV_RAIL_WIDTH}px` } }}>
+      <AmbientEffectsLayer activeEgg={activeEgg} />
+      <Box
+        sx={{
+          pl: { md: isEditor ? 0 : `${NAV_RAIL_WIDTH}px` },
+          ...(activeEgg === "let-it-snow"
+            ? {
+                "& .MuiCard-root": {
+                  borderTop: "3px solid rgba(235, 245, 255, 0.72)",
+                },
+              }
+            : {}),
+        }}
+      >
         <Navbar />
         <Box component="main">
           <AppRoutes />
@@ -129,7 +144,8 @@ function App() {
     const shownKey = `birthday-toast-${now.getFullYear()}-02-17`;
     if (sessionStorage.getItem(shownKey)) return;
 
-    const message = "Happy Birthday! 🎂";
+    const message =
+      "Happy birthday! The swan baked you a cake. It's mostly breadcrumbs. 🎂";
     toast.success(message);
     unlockEasterEgg("birthday-toast", "app:birthday");
     sessionStorage.setItem(shownKey, "true");
@@ -144,7 +160,8 @@ function App() {
     const shownKey = `night-owl-toast-${dayKey}`;
     if (sessionStorage.getItem(shownKey)) return;
 
-    const message = "Night owl detected. Midnight mode unlocked. 🌙";
+    const message =
+      "You caught the swan in pajamas. Midnight check-in logged. 🌙";
     toast.info(message);
     unlockEasterEgg("night-owl", "app:night-owl");
     sessionStorage.setItem(shownKey, "true");
@@ -168,7 +185,7 @@ function App() {
             "--toastify-icon-color-error": m3Tokens.error,
             "--toastify-icon-color-info": m3Tokens.primary,
           },
-          "#root": { minHeight: "100vh" },
+          "#root": { minHeight: "100vh", position: "relative", zIndex: 0 },
           // Visible focus for custom interactive elements that don't use ButtonBase.
           "[role='button'][tabindex]:focus-visible, [role='link'][tabindex]:focus-visible":
             {

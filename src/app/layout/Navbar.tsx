@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { GiSwan } from "react-icons/gi";
 import {
   CloseRounded,
   NotificationsRounded,
@@ -8,6 +7,11 @@ import {
 } from "@mui/icons-material";
 import { toast } from "react-toastify";
 import { useFilter } from "@/shared/hooks/useFilter";
+import { useActiveVisualEgg } from "@/shared/hooks/useActiveVisualEgg";
+import { setVisualEggOverride } from "@/shared/utils/visualEasterEggs";
+import { MascotIcon } from "@/shared/components/visualEggs/MascotIcon";
+import { RamadanFanoos } from "@/shared/components/visualEggs/RamadanFanoos";
+import { FullMoonBadge } from "@/shared/components/visualEggs/FullMoonBadge";
 import {
   clearMessageHistory,
   engagementUpdateEvent,
@@ -17,6 +21,7 @@ import {
   unlockEasterEgg,
 } from "@/shared/utils/engagementTracker";
 import { showUndoToast } from "@/shared/utils/undoToast";
+import { playWolfHowlSound } from "@/shared/utils/sounds";
 import {
   AppBar,
   Toolbar,
@@ -83,16 +88,16 @@ const StyledInputBase = styled(InputBase)(({ theme }) => ({
 }));
 
 const sentences = [
-  "Cease interfering with the swan's territory! 🛑",
-  "Quit disturbing the swan's serene environment! ❌",
-  "Desist from agitating the swan! 🚫",
-  "Halt provoking the swan's tranquility! 🛑",
-  "Refrain from bothering the graceful swan! 🦢",
-  "Stop irritating the elegant swan! 😡",
-  "Cease disrupting the swan's peaceful demeanor! 🚫",
-  "Quit bothering the majestic swan! 🛑",
-  "Desist from disturbing the swan's graceful glide! ❌",
-  "Halt interfering with the serene presence of the swan! 🦢",
+  "Excuse me. That's a swan. 🦢",
+  "Kindly unhand the waterfowl. 🛑",
+  "You are in breach of pond etiquette. 📜",
+  "*Hiss.* That was the polite one. 💢",
+  "This incident will go in your pond file. 📝",
+  "Your tapping privileges are under review. ⚖️",
+  "You are hereby summoned to small ponds court. 🏛️",
+  "The swan has retained a goose. 🚨",
+  "A strongly worded feather is in the mail. 🪶",
+  "Fine. You win. The swan respects persistence. 🏳️",
 ];
 
 const Navbar = () => {
@@ -103,7 +108,11 @@ const Navbar = () => {
     ? "Search tasks"
     : "Search notes";
   const [clicksCounter, setClicksCounter] = useState(0);
+  const swanWarningIndexRef = useRef(0);
+  const rapidTapTimestampsRef = useRef<number[]>([]);
+  const [wolfHowling, setWolfHowling] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  const { activeEgg } = useActiveVisualEgg();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [messageHistory, setMessageHistory] = useState<MessageHistoryEntry[]>(
     []
@@ -113,16 +122,46 @@ const Navbar = () => {
   );
   const { filter, setFilter } = useFilter();
 
-  const getRandomIndex = () => {
-    return sentences[Math.floor(Math.random() * sentences.length)];
+  const getNextSwanWarning = () => {
+    const index = swanWarningIndexRef.current;
+    swanWarningIndexRef.current = (index + 1) % sentences.length;
+    return sentences[index];
+  };
+
+  const triggerWolfHowl = () => {
+    setWolfHowling(true);
+    playWolfHowlSound();
+    globalThis.setTimeout(() => setWolfHowling(false), 1200);
   };
 
   const onClick = () => {
+    if (activeEgg === "full-moon-wolf") {
+      triggerWolfHowl();
+    }
+
+    const now = Date.now();
+    rapidTapTimestampsRef.current = [
+      ...rapidTapTimestampsRef.current.filter((t) => now - t < 3000),
+      now,
+    ];
+    if (rapidTapTimestampsRef.current.length >= 7) {
+      rapidTapTimestampsRef.current = [];
+      unlockEasterEgg("swan-flight", "navbar:swan-flight");
+      toast.info("Wings stretched. Back to work 🪶", {
+        toastId: "swan-flight",
+      });
+      setVisualEggOverride("swan-flight");
+      globalThis.setTimeout(() => {
+        setVisualEggOverride(null);
+      }, 7000);
+      return;
+    }
+
     setClicksCounter((prevCounter) =>
       prevCounter + 1 <= 3 ? prevCounter + 1 : 0
     );
     if (clicksCounter >= 3) {
-      const message = getRandomIndex();
+      const message = getNextSwanWarning();
       toast.warning(message);
       unlockEasterEgg("swan-guardian", "navbar:swan-click");
     }
@@ -135,7 +174,7 @@ const Navbar = () => {
     holdTimerRef.current = globalThis.setTimeout(() => {
       const sessionKey = "swan-long-press-toast";
       if (!sessionStorage.getItem(sessionKey)) {
-        const message = "You found the swan's secret long-press. 🦢";
+        const message = "Shh… the swan trusts you with the pond keys now. 🗝️🦢";
         toast.info(message);
         unlockEasterEgg("swan-long-press", "navbar:swan-long-press");
         sessionStorage.setItem(sessionKey, "true");
@@ -172,10 +211,45 @@ const Navbar = () => {
     };
   }, []);
 
+  useEffect(() => {
+    const query = filter.trim().toLocaleLowerCase();
+    if (!query) return;
+    if (query === "swan" || query === "donoud" || query === "بجعة") {
+      if (unlockEasterEgg("mirror-mirror", "navbar:search")) {
+        toast.info("Looking for me? I'm right up there. 👆🦢");
+      }
+    } else if (query === "lost feather" || query === "ريشة ضائعة") {
+      if (unlockEasterEgg("lost-feather", "navbar:search")) {
+        toast.info("Found it. The swan was sitting on it. 🪶");
+      }
+    }
+  }, [filter]);
+
   if (isEditor) return null;
 
   return (
-    <AppBar position="sticky" color="default" elevation={0}>
+    <AppBar
+      position="sticky"
+      color="default"
+      elevation={0}
+      sx={
+        activeEgg === "full-moon-wolf"
+          ? {
+              backgroundColor: alpha("#1B2138", 0.88),
+              borderBottom: `1px solid ${alpha("#A9C2FF", 0.18)}`,
+            }
+          : activeEgg === "ramadan-fanoos"
+          ? {
+              borderBottom: `1px solid ${alpha("#F5D06B", 0.22)}`,
+            }
+          : activeEgg === "black-swan"
+          ? {
+              backgroundColor: alpha("#140E18", 0.92),
+              borderBottom: `1px solid ${alpha("#FF4D6D", 0.24)}`,
+            }
+          : undefined
+      }
+    >
       <Toolbar
         sx={{
           justifyContent: "space-between",
@@ -193,7 +267,15 @@ const Navbar = () => {
           }}
         >
           <ButtonBase
-            aria-label="DoNoud swan"
+            aria-label={
+              activeEgg === "full-moon-wolf"
+                ? "DoNoud full moon wolf"
+                : activeEgg === "midnight-owl"
+                ? "DoNoud midnight owl"
+                : activeEgg === "black-swan"
+                ? "DoNoud black swan"
+                : "DoNoud swan"
+            }
             onClick={onClick}
             onMouseDown={onSwanHoldStart}
             onMouseUp={onSwanHoldEnd}
@@ -210,10 +292,26 @@ const Navbar = () => {
               position: "relative",
               // 38px visual, 44px hit area.
               "&::after": { content: '""', position: "absolute", inset: -3 },
-              backgroundColor: m3Tokens.primaryContainer,
-              color: m3Tokens.onPrimaryContainer,
+              backgroundColor:
+                activeEgg === "full-moon-wolf"
+                  ? "#23305C"
+                  : activeEgg === "midnight-owl"
+                  ? "#2C2142"
+                  : activeEgg === "black-swan"
+                  ? "#1D1322"
+                  : m3Tokens.primaryContainer,
+              color:
+                activeEgg === "full-moon-wolf"
+                  ? "#EDF3FF"
+                  : m3Tokens.onPrimaryContainer,
+              boxShadow:
+                activeEgg === "full-moon-wolf"
+                  ? "0 0 18px 2px rgba(185, 208, 255, 0.42)"
+                  : activeEgg === "black-swan"
+                  ? "0 0 0 1.5px rgba(255, 77, 109, 0.7)"
+                  : "none",
               transition:
-                "transform 180ms cubic-bezier(0.2, 0, 0, 1), border-radius 180ms ease",
+                "transform 180ms cubic-bezier(0.2, 0, 0, 1), border-radius 180ms ease, background-color 220ms ease",
               "&:hover": {
                 transform: "scale(1.06)",
                 borderRadius: "18px",
@@ -224,7 +322,7 @@ const Navbar = () => {
               },
             }}
           >
-            <GiSwan aria-hidden />
+            <MascotIcon activeEgg={activeEgg} howling={wolfHowling} />
           </ButtonBase>
           <Typography
             variant="h6"
@@ -242,6 +340,10 @@ const Navbar = () => {
           >
             DoNoud
           </Typography>
+          {activeEgg === "ramadan-fanoos" && <RamadanFanoos />}
+          {activeEgg === "full-moon-wolf" && (
+            <FullMoonBadge howling={wolfHowling} onHowl={triggerWolfHowl} />
+          )}
         </Box>
 
         <Stack
