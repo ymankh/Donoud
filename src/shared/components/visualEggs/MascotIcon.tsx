@@ -174,8 +174,9 @@ export const MascotIcon = ({ activeEgg, howling = false }: MascotIconProps) => {
               sx={{
                 display: "grid",
                 placeItems: "center",
-                color: "#110B14",
-                filter: "drop-shadow(0 0 6px rgba(255, 77, 109, 0.85))",
+                color: "#0D0810",
+                fontSize: 23,
+                filter: "drop-shadow(0 1px 2px rgba(176, 24, 62, 0.35))",
               }}
             >
               <GiSwan aria-hidden />

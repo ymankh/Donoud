@@ -140,11 +140,11 @@ export const resolveActiveVisualEgg = (
   const q = searchQuery.trim().toLocaleLowerCase();
   if (q === "let it snow" || q === "ثلج") return "let-it-snow";
   if (q === "starlight" || q === "ضوء النجوم") return "starlight";
+  if (q === "black swan" || q === "بجعة سوداء") return "black-swan";
 
   if (isRamadan(date)) return "ramadan-fanoos";
   if (isEid(date)) return "eid-lights";
   if (isFullMoon(date)) return "full-moon-wolf";
-  if (isFriday13th(date)) return "black-swan";
   if (isSolstice(date)) return "solstice-aurora";
   if (isMeteorShower(date)) return "meteor-catcher";
   if (isMidnightHour(date)) return "midnight-owl";

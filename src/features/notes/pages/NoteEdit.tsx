@@ -57,8 +57,11 @@ import {
   useNotes,
 } from "../hooks/useNotes";
 import { notesRoutes } from "../routes";
+import { getNotePreview } from "../utils/notePreview";
 import { notesCollection } from "@/shared/db/collections";
 import { m3Motion, m3Tokens } from "@/app/theme/m3Expressive";
+import { SwanFlight } from "@/shared/components/visualEggs/SwanFlight";
+import { unlockEasterEgg } from "@/shared/utils/engagementTracker";
 
 /** MDXEditor's InsertTable has no accessible name; this one is labelled. */
 const InsertTableButton = () => {
@@ -105,6 +108,9 @@ const NoteEdit = () => {
   const dirtyRef = useRef(false);
   const editorRef = useRef<MDXEditorMethods>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const [flightNoteId, setFlightNoteId] = useState<string>();
+  const noteText = note?.id === noteId ? note.text : storedNote?.text;
   // MDXEditor may emit a normalising onChange on load; only accept edits after real input.
   const userInteractedRef = useRef(false);
   const markInteracted = () => {
@@ -127,6 +133,18 @@ const NoteEdit = () => {
   useEffect(() => {
     if (note && dirtyRef.current) updateNote(note, { touch: false });
   }, [note, updateNote]);
+
+  useEffect(() => {
+    if (!noteText || flightNoteId === noteId) return;
+    const { title, body } = getNotePreview(noteText, Infinity);
+    if (![title, ...body].some((line) => /\borigami\b/i.test(line))) return;
+
+    const timer = window.setTimeout(() => {
+      setFlightNoteId(noteId);
+      unlockEasterEgg("swan-flight", "notes:origami");
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [flightNoteId, noteId, noteText]);
 
   // Ensure MDXEditor's built-in table control buttons have accessible labels.
   useEffect(() => {
@@ -242,6 +260,7 @@ const NoteEdit = () => {
       >
         <Tooltip title="Back">
           <IconButton
+            ref={backButtonRef}
             aria-label="Back to notes"
             onClick={goBack}
             sx={iconButtonSx}
@@ -344,6 +363,10 @@ const NoteEdit = () => {
           </IconButton>
         </Tooltip>
       </Box>
+
+      {flightNoteId === noteId && (
+        <SwanFlight key={noteId} perch={backButtonRef} coverPerch={false} />
+      )}
 
       {/* Writing surface */}
       <Box

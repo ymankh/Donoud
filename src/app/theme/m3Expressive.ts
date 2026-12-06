@@ -272,7 +272,7 @@ export const m3ExpressiveTheme = createTheme({
           },
         },
         outlined: {
-          borderColor: alpha(m3Tokens.outline, 0.45),
+          borderColor: m3Tokens.outline,
           "&:hover": {
             borderColor: m3Tokens.primary,
             backgroundColor: alpha(m3Tokens.primary, 0.08),

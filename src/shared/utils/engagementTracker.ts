@@ -277,8 +277,8 @@ export const easterEggCatalog: EasterEggMeta[] = [
   {
     key: "black-swan",
     title: "Black Swan",
-    description: "Statistically improbable—an obsidian swan with a crimson beak.",
-    unlockHint: "Rare days hatch rare birds (Friday the 13th).",
+    description: "Statistically improbable—an obsidian swan with crimson sheen.",
+    unlockHint: "Search for 'black swan' or 'بجعة سوداء'.",
   },
   {
     key: "solstice-aurora",
@@ -289,8 +289,8 @@ export const easterEggCatalog: EasterEggMeta[] = [
   {
     key: "swan-flight",
     title: "Swan Takes Flight",
-    description: "The swan unfolds its wings and swoops across the viewport.",
-    unlockHint: "Tap the swan 7 times rapidly.",
+    description: "A paper swan loops across the page in a trail of light.",
+    unlockHint: "Open or write a note containing the word origami.",
   },
   {
     key: "meteor-catcher",

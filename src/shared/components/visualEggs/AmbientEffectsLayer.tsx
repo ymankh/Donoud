@@ -2,12 +2,18 @@ import { useEffect, useState } from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { GiSwan } from "react-icons/gi";
 import { toast } from "react-toastify";
 import { m3Tokens } from "@/app/theme/m3Expressive";
 import { unlockEasterEgg } from "@/shared/utils/engagementTracker";
-import type { VisualEggId } from "@/shared/utils/visualEasterEggs";
+import {
+  getUrlVisualEggOverride,
+  getVisualEggOverride,
+  isMidnightHour,
+  type VisualEggId,
+} from "@/shared/utils/visualEasterEggs";
 import { FullMoonSvg } from "./FullMoonBadge";
+import { FireworksCanvas } from "./FireworksCanvas";
+import { MeteorCatcher } from "./MeteorCatcher";
 
 const EID_BULB_COLORS = ["#F0B3F0", "#FFD08A", "#8EE5A8", "#A9D4FF", "#FFB4AB"];
 
@@ -28,32 +34,15 @@ const SNOWFLAKES = Array.from({ length: 24 }, (_, i) => ({
   drift: i % 2 === 0 ? 18 : -18,
 }));
 
-const METEORS = [
-  { id: 1, top: "14%", left: "18%", delay: 0.2 },
-  { id: 2, top: "22%", left: "52%", delay: 1.4 },
-  { id: 3, top: "11%", left: "74%", delay: 2.6 },
-];
-
-const FEATHERS = [
-  { id: 1, left: "22%", top: "18%", delay: 0.25, rotate: -18 },
-  { id: 2, left: "38%", top: "24%", delay: 0.45, rotate: 22 },
-  { id: 3, left: "56%", top: "16%", delay: 0.65, rotate: -12 },
-  { id: 4, left: "72%", top: "22%", delay: 0.85, rotate: 16 },
-];
-
 interface AmbientEffectsLayerProps {
   activeEgg: VisualEggId | null;
 }
 
 export const AmbientEffectsLayer = ({ activeEgg }: AmbientEffectsLayerProps) => {
   const prefersReduced = useReducedMotion();
-  const [caughtMeteors, setCaughtMeteors] = useState<number[]>([]);
-  const [poppedFeathers, setPoppedFeathers] = useState<number[]>([]);
   const [connectedStars, setConnectedStars] = useState<number[]>([]);
 
   useEffect(() => {
-    setCaughtMeteors([]);
-    setPoppedFeathers([]);
     setConnectedStars([]);
   }, [activeEgg]);
 
@@ -99,22 +88,6 @@ export const AmbientEffectsLayer = ({ activeEgg }: AmbientEffectsLayerProps) => 
 
   if (!activeEgg) return null;
 
-  const handleCatchMeteor = (id: number) => {
-    if (caughtMeteors.includes(id)) return;
-    const next = [...caughtMeteors, id];
-    setCaughtMeteors(next);
-    if (next.length >= 3) {
-      unlockEasterEgg("meteor-catcher", "visual:meteor-catcher");
-      toast.success("Meteor catcher unlocked! 3/3 falling stars caught! ☄️✨", {
-        toastId: "meteor-complete",
-      });
-    } else {
-      toast.info(`Caught a falling star! ☄️ ${next.length}/3`, {
-        toastId: `meteor-${next.length}`,
-      });
-    }
-  };
-
   const handleStarClick = (id: number) => {
     if (connectedStars.includes(id)) return;
     const next = [...connectedStars, id];
@@ -129,23 +102,30 @@ export const AmbientEffectsLayer = ({ activeEgg }: AmbientEffectsLayerProps) => 
 
   const isInteractiveOverlay =
     activeEgg === "starlight" ||
-    activeEgg === "meteor-catcher" ||
-    activeEgg === "swan-flight";
+    activeEgg === "meteor-catcher";
+
+  const showEidFireworks =
+    activeEgg === "eid-lights" &&
+    (isMidnightHour() ||
+      getVisualEggOverride() === "eid-lights" ||
+      getUrlVisualEggOverride() === "eid-lights");
 
   return (
-    <Box
-      data-visual-egg={activeEgg}
-      sx={{
-        position: "fixed",
-        inset: 0,
-        pointerEvents: "none",
-        // Keep decorative ambient effects strictly behind page UI (inside #root stacking context);
-        // only interactive mini-game overlays sit above.
-        zIndex: (theme) =>
-          isInteractiveOverlay ? theme.zIndex.appBar + 2 : -1,
-        overflow: "hidden",
-      }}
-    >
+    <>
+      {showEidFireworks && <FireworksCanvas durationMs={10_000} />}
+      <Box
+        data-visual-egg={activeEgg}
+        sx={{
+          position: "fixed",
+          inset: 0,
+          pointerEvents: "none",
+          // Keep decorative ambient effects strictly behind page UI (inside #root stacking context);
+          // only interactive mini-game overlays sit above.
+          zIndex: (theme) =>
+            isInteractiveOverlay ? theme.zIndex.appBar + 2 : -1,
+          overflow: "hidden",
+        }}
+      >
       {/* 1. FULL MOON WOLF: Atmospheric moonbeam halo + delicate night-sky stars (no clipped circles on mobile) */}
       {activeEgg === "full-moon-wolf" && (
         <>
@@ -250,85 +230,44 @@ export const AmbientEffectsLayer = ({ activeEgg }: AmbientEffectsLayerProps) => 
         </>
       )}
 
-      {/* 3. EID LIGHTS: Festive string lights + SVG firework bursts */}
+      {/* 3. EID LIGHTS: Festive string lights (midnight fireworks render in their own confetti-style overlay) */}
       {activeEgg === "eid-lights" && (
-        <>
-          <Box
-            sx={{
-              position: "absolute",
-              top: { xs: 60, sm: 66 },
-              left: 0,
-              right: 0,
-              display: "flex",
-              justifyContent: "space-around",
-              px: 2,
-            }}
-          >
-            {Array.from({ length: 14 }).map((_, i) => {
-              const color = EID_BULB_COLORS[i % EID_BULB_COLORS.length];
-              return (
-                <motion.div
-                  key={i}
-                  animate={prefersReduced ? undefined : { opacity: [0.55, 1, 0.55] }}
-                  transition={{
-                    duration: 1.4 + (i % 3) * 0.4,
-                    repeat: Infinity,
-                    delay: i * 0.12,
-                  }}
-                  style={{
-                    width: 10,
-                    height: 14,
-                    borderRadius: "50% 50% 60% 60%",
-                    backgroundColor: color,
-                    boxShadow: `0 0 14px 3px ${color}`,
-                  }}
-                />
-              );
-            })}
-          </Box>
-          {/* SVG Firework rosettes */}
-          {[
-            { left: "18%", top: "15%", color: "#FFD08A" },
-            { left: "78%", top: "17%", color: "#F0B3F0" },
-            { left: "50%", top: "12%", color: "#8EE5A8" },
-          ].map((fw, idx) => (
-            <motion.svg
-              key={idx}
-              width="72"
-              height="72"
-              viewBox="0 0 72 72"
-              initial={prefersReduced ? false : { scale: 0.4, opacity: 0 }}
-              animate={
-                prefersReduced
-                  ? { scale: 1, opacity: 0.7 }
-                  : { scale: [0.5, 1.15, 1.05], opacity: [0, 0.9, 0.35] }
-              }
-              transition={{ duration: 2.2, repeat: Infinity, delay: idx * 0.6 }}
-              style={{ position: "absolute", left: fw.left, top: fw.top }}
-            >
-              {Array.from({ length: 12 }).map((_, ray) => {
-                const angle = (ray * 30 * Math.PI) / 180;
-                const x2 = 36 + Math.cos(angle) * 28;
-                const y2 = 36 + Math.sin(angle) * 28;
-                return (
-                  <line
-                    key={ray}
-                    x1="36"
-                    y1="36"
-                    x2={x2}
-                    y2={y2}
-                    stroke={fw.color}
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                  />
-                );
-              })}
-            </motion.svg>
-          ))}
-        </>
+        <Box
+          sx={{
+            position: "absolute",
+            top: { xs: 60, sm: 66 },
+            left: 0,
+            right: 0,
+            display: "flex",
+            justifyContent: "space-around",
+            px: 2,
+          }}
+        >
+          {Array.from({ length: 14 }).map((_, i) => {
+            const color = EID_BULB_COLORS[i % EID_BULB_COLORS.length];
+            return (
+              <motion.div
+                key={i}
+                animate={prefersReduced ? undefined : { opacity: [0.55, 1, 0.55] }}
+                transition={{
+                  duration: 1.4 + (i % 3) * 0.4,
+                  repeat: Infinity,
+                  delay: i * 0.12,
+                }}
+                style={{
+                  width: 10,
+                  height: 14,
+                  borderRadius: "50% 50% 60% 60%",
+                  backgroundColor: color,
+                  boxShadow: `0 0 14px 3px ${color}`,
+                }}
+              />
+            );
+          })}
+        </Box>
       )}
 
-      {/* 4. BLACK SWAN: Crimson-obsidian aura + drifting dark feathers */}
+      {/* 4. BLACK SWAN: Dramatic crimson-obsidian mist + sleek drifting vector feathers */}
       {activeEgg === "black-swan" && (
         <>
           <Box
@@ -336,24 +275,58 @@ export const AmbientEffectsLayer = ({ activeEgg }: AmbientEffectsLayerProps) => 
               position: "absolute",
               inset: 0,
               background:
-                "radial-gradient(circle at 20% 0%, rgba(255, 77, 109, 0.14) 0%, transparent 45%)",
+                "radial-gradient(ellipse at 14% 0%, rgba(220, 46, 86, 0.2) 0%, rgba(95, 16, 40, 0.08) 42%, transparent 72%)",
             }}
           />
-          {FEATHERS.slice(0, 3).map((f) => (
-            <motion.span
-              key={f.id}
-              animate={prefersReduced ? undefined : { y: [0, 26, 0], rotate: [f.rotate, -f.rotate, f.rotate] }}
-              transition={{ duration: 5 + f.id, repeat: Infinity, ease: "easeInOut" }}
+          {[
+            { left: "8%", top: "24%", delay: 0, rotate: -22, scale: 1 },
+            { left: "86%", top: "20%", delay: 1.2, rotate: 24, scale: 0.9 },
+            { left: "14%", top: "74%", delay: 0.6, rotate: 16, scale: 0.85 },
+            { left: "84%", top: "70%", delay: 1.8, rotate: -18, scale: 1.05 },
+          ].map((f, idx) => (
+            <motion.div
+              key={idx}
+              animate={
+                prefersReduced
+                  ? undefined
+                  : {
+                      y: [0, 18, 0],
+                      x: [0, idx % 2 === 0 ? 8 : -8, 0],
+                      rotate: [f.rotate, f.rotate + 10, f.rotate],
+                    }
+              }
+              transition={{
+                duration: 6 + idx * 0.9,
+                delay: f.delay,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
               style={{
                 position: "absolute",
                 left: f.left,
                 top: f.top,
-                fontSize: 22,
-                filter: "drop-shadow(0 0 8px rgba(255, 77, 109, 0.55))",
+                transform: `scale(${f.scale})`,
+                opacity: 0.72,
+                filter: "drop-shadow(0 0 10px rgba(255, 77, 109, 0.35))",
               }}
             >
-              🪶
-            </motion.span>
+              <svg width="28" height="40" viewBox="0 0 28 40" fill="none" aria-hidden="true">
+                <path
+                  d="M19 3C11 7 6 16 7 28L5 37L9 31C16 28 22 19 22 9C22 6 21 4 19 3Z"
+                  fill="#0D0810"
+                  stroke="#FF6B8A"
+                  strokeOpacity="0.65"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d="M7 33C10 24 14 14 19 5"
+                  stroke="#FF8FA6"
+                  strokeOpacity="0.55"
+                  strokeWidth="1"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </motion.div>
           ))}
         </>
       )}
@@ -393,112 +366,7 @@ export const AmbientEffectsLayer = ({ activeEgg }: AmbientEffectsLayerProps) => 
         </Box>
       )}
 
-      {/* 6. SWAN TAKES FLIGHT: Soaring swan + tappable trailing feathers */}
-      {activeEgg === "swan-flight" && (
-        <>
-          <motion.div
-            initial={prefersReduced ? { x: "45vw", y: 110 } : { x: "-10vw", y: 140, scale: 0.9 }}
-            animate={
-              prefersReduced
-                ? { x: "45vw", y: 110 }
-                : {
-                    x: ["6vw", "42vw", "78vw", "42vw", "6vw"],
-                    y: [140, 92, 130, 108, 140],
-                    rotate: [-6, 4, 8, -4, -6],
-                  }
-            }
-            transition={{ duration: 6.5, repeat: Infinity, ease: "easeInOut" }}
-            style={{
-              position: "absolute",
-              fontSize: 44,
-              color: m3Tokens.onPrimaryContainer,
-              filter: `drop-shadow(0 0 18px ${alpha(m3Tokens.primary, 0.8)})`,
-            }}
-          >
-            <GiSwan />
-          </motion.div>
-          <AnimatePresence>
-            {FEATHERS.filter((f) => !poppedFeathers.includes(f.id)).map((f) => (
-              <motion.button
-                key={f.id}
-                type="button"
-                aria-label="Tap floating feather"
-                initial={{ opacity: 0, y: -12 }}
-                animate={{ opacity: 1, y: [0, 12, 0], rotate: [f.rotate, -f.rotate, f.rotate] }}
-                exit={{ scale: 1.7, opacity: 0 }}
-                transition={{ duration: 3, repeat: Infinity, delay: f.delay }}
-                onClick={() => {
-                  setPoppedFeathers((prev) => [...prev, f.id]);
-                  toast.info("Sparkle! ✨🪶", { toastId: `feather-${f.id}` });
-                }}
-                style={{
-                  position: "absolute",
-                  left: f.left,
-                  top: f.top,
-                  pointerEvents: "auto",
-                  background: alpha(m3Tokens.primaryContainer, 0.65),
-                  border: `1px solid ${alpha(m3Tokens.primary, 0.6)}`,
-                  borderRadius: 9999,
-                  width: 44,
-                  height: 44,
-                  display: "grid",
-                  placeItems: "center",
-                  cursor: "pointer",
-                  fontSize: 20,
-                }}
-              >
-                🪶
-              </motion.button>
-            ))}
-          </AnimatePresence>
-        </>
-      )}
-
-      {/* 7. METEOR CATCHER: Interactive shooting stars */}
-      {activeEgg === "meteor-catcher" && (
-        <>
-          {METEORS.filter((m) => !caughtMeteors.includes(m.id)).map((m) => (
-            <motion.button
-              key={m.id}
-              type="button"
-              aria-label={`Catch falling star ${m.id}`}
-              onClick={() => handleCatchMeteor(m.id)}
-              initial={prefersReduced ? { opacity: 1 } : { x: -40, y: -20, opacity: 0.9 }}
-              animate={
-                prefersReduced
-                  ? { opacity: 1 }
-                  : { x: [0, 90, 0], y: [0, 36, 0], opacity: [0.85, 1, 0.85] }
-              }
-              transition={{ duration: 3.2, repeat: Infinity, delay: m.delay, ease: "easeInOut" }}
-              style={{
-                position: "absolute",
-                top: m.top,
-                left: m.left,
-                pointerEvents: "auto",
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                padding: 8,
-                display: "flex",
-                alignItems: "center",
-              }}
-            >
-              <span
-                style={{
-                  display: "inline-block",
-                  width: 84,
-                  height: 3,
-                  borderRadius: 9999,
-                  background: "linear-gradient(90deg, transparent 0%, #A9D4FF 55%, #FFFFFF 100%)",
-                  transform: "rotate(18deg)",
-                  boxShadow: "0 0 14px 3px rgba(169, 212, 255, 0.8)",
-                }}
-              />
-              <span style={{ fontSize: 18, marginLeft: -6 }}>☄️</span>
-            </motion.button>
-          ))}
-        </>
-      )}
+      {activeEgg === "meteor-catcher" && <MeteorCatcher />}
 
       {/* 8. LET IT SNOW: Gentle snowfall */}
       {activeEgg === "let-it-snow" && (
@@ -628,6 +496,7 @@ export const AmbientEffectsLayer = ({ activeEgg }: AmbientEffectsLayerProps) => 
           </Box>
         </Box>
       )}
-    </Box>
+      </Box>
+    </>
   );
 };

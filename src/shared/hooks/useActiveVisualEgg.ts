@@ -17,7 +17,7 @@ export const useActiveVisualEgg = (): {
     getVisualEggOverride,
     () => null
   );
-  const activeEgg = resolveActiveVisualEgg(filter);
+  const activeEgg = override ?? resolveActiveVisualEgg(filter);
   const isPreviewOverride = Boolean(override);
   return { activeEgg, isPreviewOverride };
 };

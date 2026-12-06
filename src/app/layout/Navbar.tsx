@@ -8,10 +8,11 @@ import {
 import { toast } from "react-toastify";
 import { useFilter } from "@/shared/hooks/useFilter";
 import { useActiveVisualEgg } from "@/shared/hooks/useActiveVisualEgg";
-import { setVisualEggOverride } from "@/shared/utils/visualEasterEggs";
+import { getUrlVisualEggOverride } from "@/shared/utils/visualEasterEggs";
 import { MascotIcon } from "@/shared/components/visualEggs/MascotIcon";
 import { RamadanFanoos } from "@/shared/components/visualEggs/RamadanFanoos";
 import { FullMoonBadge } from "@/shared/components/visualEggs/FullMoonBadge";
+import { SwanFlight } from "@/shared/components/visualEggs/SwanFlight";
 import {
   clearMessageHistory,
   engagementUpdateEvent,
@@ -109,10 +110,12 @@ const Navbar = () => {
     : "Search notes";
   const [clicksCounter, setClicksCounter] = useState(0);
   const swanWarningIndexRef = useRef(0);
-  const rapidTapTimestampsRef = useRef<number[]>([]);
+  const swanBadgeRef = useRef<HTMLButtonElement>(null);
+  const [flightReplay, setFlightReplay] = useState(0);
   const [wolfHowling, setWolfHowling] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const { activeEgg } = useActiveVisualEgg();
+  const canReplayFlight = activeEgg === "swan-flight" && getUrlVisualEggOverride() === "swan-flight";
   const [historyOpen, setHistoryOpen] = useState(false);
   const [messageHistory, setMessageHistory] = useState<MessageHistoryEntry[]>(
     []
@@ -135,26 +138,13 @@ const Navbar = () => {
   };
 
   const onClick = () => {
-    if (activeEgg === "full-moon-wolf") {
-      triggerWolfHowl();
+    if (canReplayFlight) {
+      setFlightReplay((count) => count + 1);
+      return;
     }
 
-    const now = Date.now();
-    rapidTapTimestampsRef.current = [
-      ...rapidTapTimestampsRef.current.filter((t) => now - t < 3000),
-      now,
-    ];
-    if (rapidTapTimestampsRef.current.length >= 7) {
-      rapidTapTimestampsRef.current = [];
-      unlockEasterEgg("swan-flight", "navbar:swan-flight");
-      toast.info("Wings stretched. Back to work 🪶", {
-        toastId: "swan-flight",
-      });
-      setVisualEggOverride("swan-flight");
-      globalThis.setTimeout(() => {
-        setVisualEggOverride(null);
-      }, 7000);
-      return;
+    if (activeEgg === "full-moon-wolf") {
+      triggerWolfHowl();
     }
 
     setClicksCounter((prevCounter) =>
@@ -267,6 +257,7 @@ const Navbar = () => {
           }}
         >
           <ButtonBase
+            ref={swanBadgeRef}
             aria-label={
               activeEgg === "full-moon-wolf"
                 ? "DoNoud full moon wolf"
@@ -274,6 +265,8 @@ const Navbar = () => {
                 ? "DoNoud midnight owl"
                 : activeEgg === "black-swan"
                 ? "DoNoud black swan"
+                : canReplayFlight
+                ? "Replay Swan Flight"
                 : "DoNoud swan"
             }
             onClick={onClick}
@@ -292,23 +285,29 @@ const Navbar = () => {
               position: "relative",
               // 38px visual, 44px hit area.
               "&::after": { content: '""', position: "absolute", inset: -3 },
+              background:
+                activeEgg === "black-swan"
+                  ? "linear-gradient(135deg, #FFF0F3 0%, #F2BBC9 100%)"
+                  : undefined,
               backgroundColor:
                 activeEgg === "full-moon-wolf"
                   ? "#23305C"
                   : activeEgg === "midnight-owl"
                   ? "#2C2142"
                   : activeEgg === "black-swan"
-                  ? "#1D1322"
+                  ? "#FFF0F3"
                   : m3Tokens.primaryContainer,
               color:
                 activeEgg === "full-moon-wolf"
                   ? "#EDF3FF"
+                  : activeEgg === "black-swan"
+                  ? "#0D0810"
                   : m3Tokens.onPrimaryContainer,
               boxShadow:
                 activeEgg === "full-moon-wolf"
                   ? "0 0 18px 2px rgba(185, 208, 255, 0.42)"
                   : activeEgg === "black-swan"
-                  ? "0 0 0 1.5px rgba(255, 77, 109, 0.7)"
+                  ? "0 0 18px 2px rgba(255, 77, 109, 0.45), inset 0 0 0 1.5px rgba(190, 24, 68, 0.55)"
                   : "none",
               transition:
                 "transform 180ms cubic-bezier(0.2, 0, 0, 1), border-radius 180ms ease, background-color 220ms ease",
@@ -324,6 +323,9 @@ const Navbar = () => {
           >
             <MascotIcon activeEgg={activeEgg} howling={wolfHowling} />
           </ButtonBase>
+          {activeEgg === "swan-flight" && (
+            <SwanFlight key={flightReplay} perch={swanBadgeRef} />
+          )}
           <Typography
             variant="h6"
             component="span"
